@@ -1,8 +1,21 @@
 # NormaHub MCP Server
 
-[![NormaHub](https://raw.githubusercontent.com/normahubcc/mcp-server-normahub/main/docs/images/logo.png)](https://normahub.cc)
+<picture>
+  <source
+    media="(prefers-color-scheme: dark)"
+    srcset="https://raw.githubusercontent.com/normahubcc/mcp-server-normahub/main/docs/assets/hero-dark.svg"
+  >
+  <source
+    media="(prefers-color-scheme: light)"
+    srcset="https://raw.githubusercontent.com/normahubcc/mcp-server-normahub/main/docs/assets/hero-light.svg"
+  >
+  <img
+    alt="NormaHub MCP Server"
+    src="https://raw.githubusercontent.com/normahubcc/mcp-server-normahub/main/docs/assets/hero-dark.svg"
+  >
+</picture>
 
-[![npm](https://img.shields.io/npm/v/@normahub/mcp-server?style=flat-square&color=CB3837&logo=npm)](https://www.npmjs.com/package/@normahub/mcp-server)
+[![npm](https://img.shields.io/npm/v/@normahub/mcp-server?style=flat-square&color=7B48E8&logo=npm)](https://www.npmjs.com/package/@normahub/mcp-server)
 [![Node](https://img.shields.io/badge/node-22%2B-green?style=flat-square)](https://nodejs.org)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg?style=flat-square)](LICENSE)
 
@@ -11,26 +24,40 @@ for [NormaHub](https://normahub.cc) — compare multiple LLMs side-by-side, rout
 tasks by live price and context window, call OpenAI/Anthropic/Google/xAI/DeepSeek
 models, and generate images directly from your IDE or AI client.
 
-Unlike generic OpenAI wrappers:
+## Architecture
 
-- **Live catalog & pricing (`GET /api/v1/public/models`):** models, endpoints,
-  prompt-caching discounts, and prices come directly from NormaHub with a
-  30-model non-video offline snapshot fallback.
-- **Native multi-protocol routing:** `/v1/messages`-only models such as
-  `claude-opus-5-5` work out of the box alongside `/v1/chat/completions` models.
+<picture>
+  <source
+    media="(prefers-color-scheme: dark)"
+    srcset="https://raw.githubusercontent.com/normahubcc/mcp-server-normahub/main/docs/assets/architecture-dark.svg"
+  >
+  <source
+    media="(prefers-color-scheme: light)"
+    srcset="https://raw.githubusercontent.com/normahubcc/mcp-server-normahub/main/docs/assets/architecture-light.svg"
+  >
+  <img
+    alt="NormaHub MCP Server Architecture"
+    src="https://raw.githubusercontent.com/normahubcc/mcp-server-normahub/main/docs/assets/architecture-dark.svg"
+  >
+</picture>
+
+- **Live catalog (`GET /api/v1/public/models`):** models, endpoints, cache
+  discounts, and USD pricing stay synchronized with a `30`-model non-video
+  snapshot fallback.
+- **Multi-protocol routing:** `/v1/messages`-only models like `claude-opus-5-5`
+  work alongside `/v1/chat/completions` models.
 - **Cross-model comparison (`normahub_compare_models`):** run the same prompt
-  across 2-4 models in parallel and inspect latency, tokens, and USD cost.
-- **Hardened HTTP transport:** loopback bind (`127.0.0.1`) by default, Host
-  and Origin DNS-rebinding guards, timing-safe Bearer auth or key passthrough,
-  bounded bodies, and clean `SIGTERM` shutdown.
+  across `2`–`4` models in parallel and inspect latency, tokens, and USD cost.
+- **Hardened HTTP transport:** `127.0.0.1` loopback bind by default, Host &
+  Origin DNS-rebinding guards, timing-safe Bearer auth, `1 MiB` limit, clean
+  `SIGTERM` drain.
 
-## Capabilities (7 Tools, 3 Resources, 3 Prompts)
+## Capabilities (`7` Tools, `3` Resources, `3` Prompts)
 
 ### Tools
 
-Every tool declares standard MCP `ToolAnnotations` (`readOnlyHint`,
-`destructiveHint`, `idempotentHint`, `openWorldHint`) and validates both inputs
-and `structuredContent` outputs against JSON Schema.
+Every tool declares standard MCP `ToolAnnotations` and validates both inputs and
+`structuredContent` outputs against JSON Schema (`zod`).
 
 | Tool | Purpose | Hints |
 | --- | --- | --- |
@@ -42,28 +69,19 @@ and `structuredContent` outputs against JSON Schema.
 | `normahub_compare_models` | Parallel 2-4 model comparison | openWorld |
 | `normahub_generate_image` | Generate images (image/URL) | openWorld |
 
-### Resources & Completions
+### Resources & Dynamic Prompts
 
-- `normahub://models` — normalized non-video JSON catalog.
-- `normahub://models/{id}` — `ResourceTemplate` with live model ID completion.
-- `normahub://status` — gateway reachability check (works **without** an API
-  key) plus live/bundled model counts.
-
-### Dynamic Prompts
-
-- `second_opinion` — cross-vendor comparison guide using live prices.
-- `review_code` — severity-ranked code review with completable model IDs.
-- `cost_optimize_route` — primary/fallback routing analysis from live pricing.
+- **Resources:** `normahub://models`, `normahub://models/{id}` (live completion),
+  keyless `normahub://status`.
+- **Prompts:** `second_opinion`, `review_code`, `cost_optimize_route`.
 
 ## Quick Start (Stdio Clients)
 
-Requirements: Node.js `>= 22` and an API key from
+Requires Node.js `>= 22` and an optional API key from
 [normahub.cc/dashboard](https://normahub.cc/dashboard) for paid inference tools
-(catalog, recommendation, estimation, and gateway status work without a key).
+(catalog browsing, recommendation, cost estimation, and status work keyless).
 
-### Claude Desktop & Cursor (User Scope)
-
-Add to `claude_desktop_config.json` or `~/.cursor/mcp.json`:
+### Claude Desktop & Cursor (`claude_desktop_config.json` / `~/.cursor/mcp.json`)
 
 ```json
 {
@@ -109,18 +127,17 @@ See [`examples/`](examples/README.md) for **Claude Code**, **Codex CLI**,
 
 ## Streamable HTTP & Docker
 
-By default `normahub-mcp-http` binds `127.0.0.1:3001` (`POST /mcp`,
-`GET /health`). Non-loopback binding (`0.0.0.0`) refuses to start unless
-protected by `NORMAHUB_MCP_AUTH_TOKEN`, `NORMAHUB_MCP_PASSTHROUGH_AUTH=1`, or
-explicit `--unsafe-no-auth`.
+`normahub-mcp-http` binds `127.0.0.1:3001` (`POST /mcp`, `GET /health`). Non-loopback
+binding (`0.0.0.0`) refuses to start without `NORMAHUB_MCP_AUTH_TOKEN`,
+`NORMAHUB_MCP_PASSTHROUGH_AUTH=1`, or explicit `--unsafe-no-auth`.
 
 ```bash
-# Option A: Shared server key protected by static Bearer token
+# Shared key protected by static Bearer token
 HOST=0.0.0.0 NORMAHUB_MCP_AUTH_TOKEN="strong-secret" \
   NORMAHUB_API_KEY="nr_hub_your_key" npx -y -p @normahub/mcp-server \
   normahub-mcp-http
 
-# Option B: Per-caller API key passthrough via Docker (default in Dockerfile)
+# Per-caller API key passthrough via Docker (default in Dockerfile)
 docker run -p 127.0.0.1:3001:3001 ghcr.io/normahubcc/mcp-server:1.0.0
 ```
 
@@ -148,11 +165,9 @@ docker run -p 127.0.0.1:3001:3001 ghcr.io/normahubcc/mcp-server:1.0.0
 npm ci --ignore-scripts
 npm run lint
 npm run typecheck
-npm test            # 100% offline test suite (no external network calls)
+npm test            # 100% offline test suite
 npm run update:snapshot
 npm run check:release
 ```
 
-## License
-
-[MIT](LICENSE)
+[MIT License](LICENSE)

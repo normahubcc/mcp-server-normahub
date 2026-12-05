@@ -1,0 +1,28 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 220" width="880" height="220" role="img" aria-label="NormaHub MCP Server banner">
+  <rect width="880" height="220" rx="12" fill="#0a0a0a"/>
+  <rect x="0.5" y="0.5" width="879" height="219" rx="11.5" fill="none" stroke="#27272a"/>
+  <rect x="28" y="38" width="46" height="46" rx="10" fill="#141418" stroke="#7B48E8" stroke-width="1.5"/>
+  <path d="M40 71V51l12 20V51" fill="none" stroke="#fafafa" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M56 57l5.5 4L56 65" fill="none" stroke="#b07ce8" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="88" y="57" fill="#fafafa" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="22" font-weight="600" letter-spacing="-0.02em">@normahub/mcp-server</text>
+  <text x="88" y="79" fill="#a1a1aa" font-family="ui-sans-serif, system-ui, -apple-system, Segoe UI, sans-serif" font-size="13">Model Context Protocol server · Multi-model router &amp; comparator</text>
+  <rect x="28" y="106" width="112" height="24" rx="5" fill="#14141a" stroke="#27272a"/>
+  <text x="84" y="122" text-anchor="middle" fill="#c4b5fd" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">MCP 2025-11</text>
+  <rect x="148" y="106" width="138" height="24" rx="5" fill="#14141a" stroke="#27272a"/>
+  <text x="217" y="122" text-anchor="middle" fill="#d4d4d8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">7 Tools · 3 Res</text>
+  <rect x="294" y="106" width="144" height="24" rx="5" fill="#14141a" stroke="#27272a"/>
+  <text x="366" y="122" text-anchor="middle" fill="#d4d4d8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">Streamable HTTP</text>
+  <text x="28" y="162" fill="#71717a" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">$ npx -y @normahub/mcp-server</text>
+  <text x="28" y="182" fill="#71717a" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11.5">Live 30-model catalog · Cost router · Parallel second opinion</text>
+  <rect x="478" y="34" width="374" height="152" rx="8" fill="#111115" stroke="#27272a"/>
+  <text x="496" y="57" fill="#a1a1aa" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">CAPABILITIES OVERVIEW</text>
+  <line x1="496" y1="67" x2="834" y2="67" stroke="#27272a"/>
+  <text x="496" y="90" fill="#c4b5fd" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">compare_models</text>
+  <text x="632" y="90" fill="#d4d4d8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">2-4 LLMs · latency + USD</text>
+  <text x="496" y="113" fill="#c4b5fd" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">recommend_model</text>
+  <text x="632" y="113" fill="#d4d4d8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">live price + cache router</text>
+  <text x="496" y="136" fill="#22c55e" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">prompt_model</text>
+  <text x="632" y="136" fill="#d4d4d8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">/v1/messages + /v1/chat</text>
+  <text x="496" y="159" fill="#d4d4d8" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">generate_image</text>
+  <text x="632" y="159" fill="#a1a1aa" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11">GPT Image &amp; Grok Imagine</text>
+</svg>

@@ -136,13 +136,13 @@ for (const requiredFile of [
 const readme = readFileSync(path.join(root, "README.md"), "utf8");
 check(
   readme.includes(
-    "https://raw.githubusercontent.com/normahubcc/mcp-server-normahub/main/docs/images/logo.png",
+    "https://raw.githubusercontent.com/normahubcc/mcp-server-normahub/main/docs/assets/hero-dark.svg",
   ),
-  "README.md must use the raw GitHub HTTPS URL for logo.png so npmjs.com renders the logo.",
+  "README.md must use raw GitHub HTTPS URLs for banner assets so npmjs.com renders them.",
 );
 check(
-  !readme.includes("./docs/images/logo.png"),
-  "README.md still contains broken relative ./docs/images/logo.png.",
+  !readme.includes("./docs/") && !readme.includes('"docs/'),
+  "README.md must use HTTPS raw asset URLs (relative docs/ links fail on npmjs.com).",
 );
 
 for (const jsFile of collectJsFiles(path.join(root, "dist"))) {

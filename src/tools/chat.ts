@@ -279,28 +279,31 @@ export function registerChatTools(
             : null;
 
         const tableRows = [
-          "| Model | Status | Latency | Tokens (in/out) | Est. Cost |",
-          "| :--- | :--- | ---: | ---: | ---: |",
+          "## Side-by-Side Comparison",
+          "",
+          "| Model | Status | Endpoint | Latency | Tokens (in/out) | Est. Cost |",
+          "| :--- | :--- | :--- | ---: | ---: | ---: |",
           ...results.map((r) => {
             const costCell =
               r.estimatedCostUsd === null ? "n/a" : `$${r.estimatedCostUsd.toFixed(6)}`;
             const tokCell = r.usage ? `${r.usage.inputTokens}/${r.usage.outputTokens}` : "-";
-            return `| ${r.model} | ${r.ok ? "ok" : "error"} | ${r.latencyMs}ms | ${tokCell} | ${costCell} |`;
+            const epCell = r.ok && r.endpoint ? `\`${r.endpoint}\`` : "-";
+            return `| ${r.model} | ${r.ok ? "ok" : "error"} | ${epCell} | ${r.latencyMs}ms | ${tokCell} | ${costCell} |`;
           }),
         ];
 
         const sections = results.map((r) =>
           r.ok
-            ? `### ${r.model}\n\n${r.text ?? ""}`
+            ? `### ${r.model} (\`${r.endpoint}\`, ${r.latencyMs}ms)\n\n${r.text ?? ""}`
             : `### ${r.model} (ERROR)\n\n${r.error ?? "Unknown error"}`,
         );
 
         const text = [
           ...tableRows,
           "",
-          ...sections,
-          "",
           `Total estimated cost: ${totalEstimatedCostUsd === null ? "n/a" : `$${totalEstimatedCostUsd.toFixed(6)}`}`,
+          "",
+          ...sections,
         ].join("\n");
 
         return {

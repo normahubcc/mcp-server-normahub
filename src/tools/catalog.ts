@@ -524,14 +524,23 @@ export function registerCatalogTools(server: McpServer, catalogService: CatalogS
                 `No ${targetCategory} models matched all constraints (min_context_tokens=${args.min_context_tokens ?? "any"}, require_caching=${Boolean(args.require_caching)}).`,
               ]
             : [
-                `Top ${recommendations.length} recommendation(s) for task=${task}, budget=${budget} (${catalog.source} catalog):`,
+                `Top ${recommendations.length} recommendation(s) for \`${task}\` (budget: \`${budget}\`, source: ${catalog.source}):`,
+                "",
+                "| # | Model | Vendor | Context | Price | Notes |",
+                "| ---: | :--- | :--- | ---: | :--- | :--- |",
                 ...recommendations.map((r) => {
+                  const ctxStr =
+                    r.contextWindow === null
+                      ? "-"
+                      : r.contextWindow >= 1_000_000
+                        ? "1M"
+                        : `${Math.round(r.contextWindow / 1000)}K`;
                   const priceStr =
                     r.category === "image"
                       ? `$${formatPrice(r.imagePerGeneration)}/img`
-                      : `$${formatPrice(r.inputPer1M)}/$${formatPrice(r.outputPer1M)} per 1M`;
-                  const reasonStr = r.reasons.length > 0 ? ` — ${r.reasons.join("; ")}` : "";
-                  return `${r.rank}. ${r.id} (${r.vendor}, ${priceStr})${reasonStr}`;
+                      : `$${formatPrice(r.inputPer1M)} / $${formatPrice(r.outputPer1M)} per 1M`;
+                  const reasonStr = r.reasons.length > 0 ? r.reasons.join("; ") : "-";
+                  return `| ${r.rank} | \`${r.id}\` | ${r.vendor} | ${ctxStr} | ${priceStr} | ${reasonStr} |`;
                 }),
               ];
 
@@ -639,12 +648,22 @@ export function registerCatalogTools(server: McpServer, catalogService: CatalogS
 
         const totalStr = calc.totalUsd === null ? "n/a" : `$${calc.totalUsd.toFixed(6)}`;
         const perReqStr = calc.perRequestUsd === null ? "n/a" : `$${calc.perRequestUsd.toFixed(6)}`;
+        const cachePct = model.pricing.effectiveCacheDiscountPct;
+        const summaryText = [
+          `| Metric | Value |`,
+          `| :--- | :--- |`,
+          `| Model | \`${model.id}\` (${model.category}, ${model.pricing.currency}) |`,
+          `| Per request | **${perReqStr}** |`,
+          `| Total (${requests} req) | **${totalStr}** |`,
+          `| Prompt cache discount | ${cachePct === null ? "n/a" : `${cachePct}%`} |`,
+          `| Breakdown | ${calc.note} |`,
+        ].join("\n");
 
         return {
           content: [
             {
               type: "text" as const,
-              text: `${model.id} (${model.category}, ${model.pricing.currency}): per-request ${perReqStr}, total ${totalStr}. ${calc.note}`,
+              text: summaryText,
             },
           ],
           structuredContent: {
