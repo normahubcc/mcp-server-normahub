@@ -1,7 +1,5 @@
 name: Docker
 
-# Publishes the HTTP/SSE server image to GHCR. No registry account is needed:
-# the workflow authenticates with GITHUB_TOKEN, which already has packages:write.
 on:
   push:
     tags: ['v*']
@@ -20,19 +18,33 @@ env:
 
 jobs:
   publish:
-    name: Build and publish
+    name: Build, push, and smoke test
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
 
-      - name: Read the version
+      - name: Read package version
         id: meta
         run: |
           version=$(node -p "require('./package.json').version")
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "minor=${version%.*}" >> "$GITHUB_OUTPUT"
 
+      - name: Compute image tags
+        id: tags
+        run: |
+          out="${{ env.IMAGE }}:${{ steps.meta.outputs.version }}"$'\n'"${{ env.IMAGE }}:${{ steps.meta.outputs.minor }}"
+          if [[ "${{ github.ref }}" == refs/tags/v* ]]; then
+            out="$out"$'\n'"${{ env.IMAGE }}:latest"
+          fi
+          {
+            echo "list<<EOF"
+            echo "$out"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-qemu-action@v3
       - uses: docker/setup-buildx-action@v3
 
       - uses: docker/login-action@v3
@@ -41,52 +53,67 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push
+      - name: Build and push multi-arch image
         uses: docker/build-push-action@v6
         with:
           context: .
-          platforms: linux/amd64
+          platforms: linux/amd64,linux/arm64
           push: true
-          tags: |
-            ${{ env.IMAGE }}:${{ steps.meta.outputs.version }}
-            ${{ env.IMAGE }}:${{ steps.meta.outputs.minor }}
-            ${{ env.IMAGE }}:latest
+          tags: ${{ steps.tags.outputs.list }}
           labels: |
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ steps.meta.outputs.version }}
             org.opencontainers.image.licenses=MIT
-            org.opencontainers.image.description=NormaHub MCP server (HTTP and SSE transports)
+            org.opencontainers.image.description=NormaHub MCP Server (Streamable HTTP transport)
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # The image is only useful if it starts and reports its own version.
-      # A green build is not evidence; a running container that answers /health is.
-      - name: Smoke test the published image
+      - name: Smoke test /health and authenticated MCP initialize + tools/list
         env:
           TAG: ${{ env.IMAGE }}:${{ steps.meta.outputs.version }}
           EXPECTED: ${{ steps.meta.outputs.version }}
         run: |
           set -euo pipefail
-          docker run -d --name smoke -p 18081:3001 "$TAG"
+          docker pull --platform linux/amd64 "$TAG"
+          docker run -d --name smoke -p 18081:3001 \
+            -e NORMAHUB_MCP_AUTH_TOKEN=ci-smoke \
+            -e NORMAHUB_MCP_PASSTHROUGH_AUTH=0 \
+            -e NORMAHUB_OFFLINE=1 \
+            "$TAG"
           trap 'docker rm -f smoke >/dev/null 2>&1 || true' EXIT
+
           for _ in $(seq 1 30); do
             if curl -fsS http://127.0.0.1:18081/health > /tmp/health.json 2>/dev/null; then break; fi
             sleep 2
           done
-          cat /tmp/health.json
+
+          unauth_code=$(curl -sS -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:18081/mcp)
+          [[ "$unauth_code" == "401" ]] || { echo "Expected 401 without Bearer auth, got $unauth_code"; exit 1; }
+
+          curl -fsS -D /tmp/init.headers -o /tmp/init.body \
+            -H 'Authorization: Bearer ci-smoke' \
+            -H 'Content-Type: application/json' \
+            -H 'Accept: application/json, text/event-stream' \
+            -d '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-11-25","capabilities":{},"clientInfo":{"name":"ci-smoke","version":"1.0.0"}}}' \
+            http://127.0.0.1:18081/mcp
+
+          sid=$(grep -i '^mcp-session-id:' /tmp/init.headers | awk '{print $2}' | tr -d '\r')
+          [[ -n "$sid" ]] || { echo "Missing Mcp-Session-Id header"; exit 1; }
+
+          curl -fsS -H 'Authorization: Bearer ci-smoke' \
+            -H 'Content-Type: application/json' \
+            -H 'Accept: application/json, text/event-stream' \
+            -H "Mcp-Session-Id: $sid" \
+            -d '{"jsonrpc":"2.0","id":2,"method":"tools/list"}' \
+            http://127.0.0.1:18081/mcp > /tmp/tools.body
+
           python3 - <<'PY'
           import json, os, sys
-          data = json.load(open("/tmp/health.json", encoding="utf-8"))
-          expected = os.environ["EXPECTED"]
-          problems = []
-          if data.get("status") != "operational":
-              problems.append(f"status={data.get('status')!r}")
-          if data.get("version") != expected:
-              problems.append(f"version={data.get('version')!r}, expected {expected}")
-          if not isinstance(data.get("tools"), int) or data["tools"] < 1:
-              problems.append(f"tools={data.get('tools')!r}")
-          if problems:
-              print("health check failed: " + "; ".join(problems), file=sys.stderr)
-              sys.exit(1)
-          print(f"health ok: version {expected}, tools {data['tools']}")
+          health = json.load(open("/tmp/health.json", encoding="utf-8"))
+          assert health.get("status") == "operational", health
+          assert health.get("version") == os.environ["EXPECTED"], health
+          assert health.get("tools") == 7, health
+          tools_raw = open("/tmp/tools.body", encoding="utf-8").read()
+          assert "normahub_compare_models" in tools_raw and "normahub_recommend_model" in tools_raw, tools_raw
+          print("Container smoke test passed.")
           PY

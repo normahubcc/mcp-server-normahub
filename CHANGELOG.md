@@ -1,56 +1,56 @@
 # Changelog
 
-История до 0.2.6 не восстанавливалась: в репозитории её не было, а сочинять
-задним числом даты и состав релизов — хуже, чем честно начать с текущего.
-Формат: [Keep a Changelog](https://keepachangelog.com/ru/1.1.0/),
-версии — [SemVer](https://semver.org/lang/ru/).
+All notable changes to `@normahub/mcp-server` are documented in this file.
+Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and
+[SemVer](https://semver.org/).
+
+## [1.0.0] — 2026-12-05
+
+### Breaking Changes
+
+- Migrated server implementation to high-level `@modelcontextprotocol/sdk`
+  `McpServer` + Zod strict schemas with explicit dependency injection.
+- Removed `normahub_transcribe_audio` (upstream `/v1/audio/transcriptions` is
+  not offered by NormaHub; removes unauthenticated LFI/SSRF vectors).
+- Hardened HTTP transport (`normahub-mcp-http`): binds `127.0.0.1` by default,
+  refuses non-loopback `0.0.0.0` without authentication, disables wildcard
+  CORS, enforces `Host` and `Origin` DNS-rebinding checks, and moves legacy
+  `/sse` + `/messages` behind `NORMAHUB_MCP_ENABLE_LEGACY_SSE=1`.
+
+### Added
+
+- `normahub_compare_models`: parallel 2-4 model comparison with
+  `notifications/progress` updates, latency, token usage, and USD cost table.
+- `normahub_recommend_model`: deterministic cost/capability router over the
+  live NormaHub catalog.
+- Anthropic `/v1/messages` adapter with automatic routing for
+  `/v1/messages`-only models (`claude-opus-5-5`).
+- `ResourceTemplate` `normahub://models/{id}` with live model ID completion
+  and dynamic catalog-driven `second_opinion`, `review_code`, and
+  `cost_optimize_route` prompts.
+- Structured `outputSchema` and `ToolAnnotations` across all 7 tools.
+- CLI flags (`--version`, `--help`, `--host`, `--port`, `--unsafe-no-auth`)
+  on `normahub-mcp-http`, `tini` entrypoint, multi-arch `docker.yml` with MCP
+  `initialize` + `tools/list` smoke tests, and Biome linting.
+
+### Fixed
+
+- Fixed image cost estimation failing to multiply by `requests`, false `$0`
+  display for `"0E-10"` unset prices, stray `/v1/video` endpoints on
+  `grok-imagine-image*`, missing `Google` vendor inference for `gemini-4-*`,
+  cache stampedes on catalog fetch errors, `image` MIME magic-byte detection,
+  full-body HTTP timeout enforcement, `/v1/balance` 404 verification fallback,
+  non-numeric `"NaN"` balance formatting, RFC 9110 `Allow` header on `405`,
+  fast `closeAllConnections()` shutdown, and broken npmjs logo URL.
+- Eliminated all 7 `npm audit` vulnerabilities cleanly.
+
+## [0.2.7] — 2026-12-05
+
+**Removed (Breaking):** Removed video generation tools, endpoints, and
+video-only models from the catalog and estimator.
 
 ## [0.2.6] — 2026-11-25
 
-### Добавлено
-
-- Живой каталог моделей: публичный `GET /api/v1/public/models`, кэш в памяти на
-  10 минут, повтор при сбое сети, офлайн-снимок как последний фолбэк.
-  Переменные `NORMAHUB_CATALOG_URL`, `NORMAHUB_OFFLINE`.
-- Инструмент `normahub_estimate_cost`: стоимость в USD до вызова — токены
-  (с учётом кэша входа), изображения за генерацию, видео за секунду по разрешению.
-- Streamable HTTP `POST /mcp` — транспорт, который рекомендует спецификация MCP;
-  legacy HTTP+SSE сохранён для существующих клиентов.
-- `mcpName` и `server.json` — пакет готов к публикации в официальном реестре MCP.
-- `src/version.ts`: версия читается из `package.json` в рантайме, одна на весь пакет.
-- Типизированные ошибки `NormaHubApiError` (`status`, `code`, `requestId`) и
-  валидация аргументов инструментов (`src/args.ts`).
-- Прогресс-уведомления MCP при опросе видеозадачи и остановка опроса при отмене.
-- `/health` отдаёт версию, число инструментов, аптайм и число активных SSE-сессий.
-- `scripts/check-release.mjs` (preflight метаданных) и `scripts/publish.sh`
-  (токен только из файла с правами 600/400, временный `.npmrc`, `--dry-run`).
-
-### Изменено
-
-- Версия пакета, баннеры, handshake и User-Agent больше не расходятся.
-- Модель для видео по умолчанию берётся из каталога (`NORMAHUB_DEFAULT_VIDEO_MODEL`),
-  а не из константы.
-- `/v1/balance`: 404 означает «эндпоинт не предоставляется», 401/403 — ошибка.
-- Фолбэк на резервный эндпоинт срабатывает по HTTP-статусу, а не по подстроке «404».
-- SSE: лимит сессий (64 по умолчанию), keepalive каждые 25 с, корректное закрытие.
-- Требуется Node.js 22 (Node 20 снят с поддержки).
-- CI: Node 22, `npm run check:release`, `npm pack --dry-run`.
-
-### Исправлено
-
-- Три разные версии в одном релизе: 0.2.0 в баннерах, 0.2.5 в handshake, 0.1.0 в User-Agent.
-- Модель по умолчанию `seedance-2.5` отсутствует в каталоге — вызовы падали.
-- «30 моделей» в описании, ресурсе и статусе при фактических 34.
-- Баланс показывал «Active» при отклонённом ключе.
-- Неизвестный инструмент и пустой ответ модели возвращались без объяснения.
-- Аудио: файл больше 25 МБ уходил в платный запрос; имя файла не экранировалось,
-  MIME всегда был `application/octet-stream`.
-
-### Удалено
-
-- Один тестовый файл на весь сервер заменён набором из четырёх (30 тестов),
-  включая реальный запуск stdio-процесса и оба HTTP-транспорта.
-
-## [0.2.5] и ранее
-
-Не документировано (истории в репозитории не было).
+**Added:** Live catalog (`GET /api/v1/public/models`),
+`normahub_estimate_cost`, initial Streamable HTTP `/mcp`, `server.json`, and
+`src/version.ts`.

@@ -1,68 +1,163 @@
 #!/usr/bin/env node
 /**
- * Release preflight for @normahub/mcp-server.
- *
- * Этот пакет уже выпускался с тремя разными версиями одновременно (0.2.0 в
- * баннерах, 0.2.4 в npm, 0.2.5 в репозитории). Скрипт не даёт повторить это:
- * сверяет package.json, server.json, runtime-версию и содержимое сборки.
- *
- * Запуск: npm run check:release (входит в prepublishOnly).
+ * Release preflight check for @normahub/mcp-server.
+ * Validates package.json, server.json (2025-12-11 schema shape), runtime VERSION,
+ * build outputs, README assets, and absence of legacy audio/video artifacts.
  */
 
-import { readFileSync, existsSync } from "node:fs";
-import { createRequire } from "node:module";
+import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const require = createRequire(import.meta.url);
-
 const problems = [];
-const check = (condition, message) => {
+
+function check(condition, message) {
   if (!condition) problems.push(message);
-};
+}
+
+function collectJsFiles(dir) {
+  const results = [];
+  if (!existsSync(dir)) return results;
+  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...collectJsFiles(full));
+    } else if (
+      entry.isFile() &&
+      entry.name.endsWith(".js") &&
+      !full.includes(`${path.sep}tests${path.sep}`)
+    ) {
+      results.push(full);
+    }
+  }
+  return results;
+}
 
 const pkg = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
-
 const serverJsonPath = path.join(root, "server.json");
-check(existsSync(serverJsonPath), "server.json отсутствует — реестр MCP не примет публикацию");
+check(existsSync(serverJsonPath), "server.json is missing.");
 const serverJson = existsSync(serverJsonPath)
   ? JSON.parse(readFileSync(serverJsonPath, "utf8"))
   : {};
 
 check(
-  typeof pkg.mcpName === "string" && pkg.mcpName.includes("/"),
-  "package.json: mcpName отсутствует или не в формате io.github.owner/repo"
+  typeof serverJson.$schema === "string" &&
+    serverJson.$schema.includes("2025-12-11/server.schema.json"),
+  `server.json $schema must target 2025-12-11/server.schema.json (got ${serverJson.$schema}).`,
 );
-check(pkg.mcpName === serverJson.name, `mcpName (${pkg.mcpName}) не совпадает с server.json name (${serverJson.name})`);
-check(pkg.version === serverJson.version, `версия package.json (${pkg.version}) не совпадает с server.json (${serverJson.version})`);
-
-const entry = serverJson.packages?.[0];
-check(entry?.identifier === pkg.name, `server.json packages[0].identifier (${entry?.identifier}) не совпадает с именем пакета (${pkg.name})`);
-check(entry?.version === pkg.version, `server.json packages[0].version (${entry?.version}) не совпадает с package.json (${pkg.version})`);
-check(entry?.transport?.type === "stdio", "server.json: ожидается transport.type = stdio");
 check(
-  typeof serverJson.description === "string" && serverJson.description.length <= 100,
-  `server.json description длиннее 100 символов (${serverJson.description?.length ?? "нет"})`
+  typeof pkg.mcpName === "string" && pkg.mcpName.includes("/"),
+  "package.json mcpName is invalid.",
+);
+check(
+  pkg.mcpName === serverJson.name,
+  `package.json mcpName (${pkg.mcpName}) != server.json name (${serverJson.name}).`,
+);
+check(
+  pkg.version === serverJson.version,
+  `package.json version (${pkg.version}) != server.json version (${serverJson.version}).`,
+);
+check(
+  typeof serverJson.title === "string" && serverJson.title.length > 0,
+  "server.json title is missing.",
+);
+check(
+  typeof serverJson.description === "string" &&
+    serverJson.description.length > 0 &&
+    serverJson.description.length <= 100,
+  `server.json description must be 1..100 characters (got ${serverJson.description?.length ?? 0}).`,
+);
+check(
+  Array.isArray(serverJson.icons) && serverJson.icons.length > 0,
+  "server.json icons array is missing.",
 );
 
-const envNames = (entry?.environmentVariables ?? []).map((v) => v.name);
-check(envNames.includes("NORMAHUB_API_KEY"), "server.json: не описан обязательный NORMAHUB_API_KEY");
-check(envNames.every((n) => /^[A-Z][A-Z0-9_]*$/.test(n)), "server.json: имя переменной окружения не в формате UPPER_SNAKE_CASE");
+const packages = Array.isArray(serverJson.packages) ? serverJson.packages : [];
+const npmPkg = packages.find((p) => p.registryType === "npm");
+const ociPkg = packages.find((p) => p.registryType === "oci");
 
-// Рантайм-версия должна совпадать с метаданными, иначе handshake врёт клиенту.
-const { VERSION } = await import(path.join(root, "dist/version.js"));
-check(pkg.version === VERSION, `runtime VERSION (${VERSION}) не совпадает с package.json (${pkg.version})`);
+check(
+  npmPkg?.identifier === pkg.name,
+  `server.json npm identifier (${npmPkg?.identifier}) != ${pkg.name}.`,
+);
+check(
+  npmPkg?.version === pkg.version,
+  `server.json npm version (${npmPkg?.version}) != ${pkg.version}.`,
+);
+check(
+  npmPkg?.transport?.type === "stdio",
+  "server.json npm package must declare transport.type = stdio.",
+);
+check(
+  ociPkg?.identifier === `ghcr.io/normahubcc/mcp-server:${pkg.version}`,
+  `server.json oci identifier must end with :${pkg.version} (got ${ociPkg?.identifier}).`,
+);
+check(
+  ociPkg?.transport?.type === "streamable-http",
+  "server.json oci package must declare transport.type = streamable-http.",
+);
 
-for (const file of ["dist/index.js", "dist/sse.js", "dist/server.js", "README.md", "LICENSE"]) {
-  check(existsSync(path.join(root, file)), `в сборке нет ${file}`);
+for (const entry of packages) {
+  for (const envVar of entry.environmentVariables ?? []) {
+    check(
+      /^[A-Z][A-Z0-9_]*$/.test(envVar.name),
+      `Invalid env var name in server.json: ${envVar.name}`,
+    );
+  }
 }
-check(pkg.files.includes("server.json"), "package.json files: server.json не попадёт в тарбол");
-check(pkg.engines?.node, "package.json: не задан engines.node");
+
+const serverJsonText = JSON.stringify(serverJson).toLowerCase();
+check(
+  !serverJsonText.includes("audio") && !serverJsonText.includes("video"),
+  "server.json must not reference audio or video capabilities.",
+);
+
+const { VERSION } = await import(pathToFileURL(path.join(root, "dist", "version.js")).href);
+check(
+  pkg.version === VERSION,
+  `Runtime VERSION (${VERSION}) != package.json version (${pkg.version}).`,
+);
+
+for (const requiredFile of [
+  "dist/index.js",
+  "dist/sse.js",
+  "dist/server.js",
+  "README.md",
+  "LICENSE",
+  "CHANGELOG.md",
+]) {
+  check(
+    existsSync(path.join(root, requiredFile)),
+    `Missing required release artifact: ${requiredFile}`,
+  );
+}
+
+const readme = readFileSync(path.join(root, "README.md"), "utf8");
+check(
+  readme.includes(
+    "https://raw.githubusercontent.com/normahubcc/mcp-server-normahub/main/docs/images/logo.png",
+  ),
+  "README.md must use the raw GitHub HTTPS URL for logo.png so npmjs.com renders the logo.",
+);
+check(
+  !readme.includes("./docs/images/logo.png"),
+  "README.md still contains broken relative ./docs/images/logo.png.",
+);
+
+for (const jsFile of collectJsFiles(path.join(root, "dist"))) {
+  const contents = readFileSync(jsFile, "utf8");
+  check(
+    !contents.includes("transcribe_audio") && !contents.includes("generate_video"),
+    `Legacy audio/video symbol leaked into ${path.relative(root, jsFile)}.`,
+  );
+}
 
 if (problems.length > 0) {
   console.error("Release preflight failed:");
-  for (const problem of problems) console.error(`  - ${problem}`);
+  for (const problem of problems) {
+    console.error(`  - ${problem}`);
+  }
   process.exit(1);
 }
 

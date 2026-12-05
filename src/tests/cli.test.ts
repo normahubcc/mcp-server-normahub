@@ -1,35 +1,25 @@
-import test from "node:test";
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-
+import test from "node:test";
+import { promisify } from "node:util";
 import { VERSION } from "../version.js";
 
-const packageRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const entry = path.join(packageRoot, "dist", "index.js");
+const execFileAsync = promisify(execFile);
+const ROOT = path.resolve(import.meta.dirname, "..", "..");
 
-function run(...args: string[]) {
-  return spawnSync(process.execPath, [entry, ...args], {
-    cwd: packageRoot,
-    env: { ...process.env, NORMAHUB_OFFLINE: "1" },
-    encoding: "utf-8",
-    timeout: 10_000,
-  });
-}
+test("stdio and HTTP entrypoints support --version and --help cleanly without starting transports", async () => {
+  for (const bin of ["dist/index.js", "dist/sse.js"]) {
+    const ver = await execFileAsync(process.execPath, [path.join(ROOT, bin), "--version"], {
+      timeout: 5_000,
+    });
+    assert.equal(ver.stdout.trim(), VERSION);
+    assert.equal(ver.stderr, "");
 
-test("--version prints the package version and exits", () => {
-  const result = run("--version");
-  assert.equal(result.status, 0, result.stderr);
-  assert.equal(result.stdout.trim(), VERSION);
-  assert.equal(result.stderr.trim(), "");
-});
-
-test("--help prints usage and does not start the stdio server", () => {
-  const result = run("--help");
-  assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /Usage:/);
-  assert.match(result.stdout, /NORMAHUB_API_KEY/);
-  assert.doesNotMatch(result.stdout, /ready on stdio/);
-  assert.doesNotMatch(result.stderr, /ready on stdio/);
+    const help = await execFileAsync(process.execPath, [path.join(ROOT, bin), "--help"], {
+      timeout: 5_000,
+    });
+    assert.match(help.stdout, /Usage:/);
+    assert.equal(help.stdout.toLowerCase().includes("audio"), false);
+  }
 });

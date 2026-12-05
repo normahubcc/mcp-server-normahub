@@ -1,117 +1,124 @@
-import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
-
+import test from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
-
-import { createNormaHubServer, SERVER_INFO } from "../server.js";
-import { loadCatalog, resetCatalogCache } from "../catalog.js";
+import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
+import { CatalogService } from "../catalog/index.js";
+import { NormaHubClient } from "../client/index.js";
+import { createNormaHubServer, TOOL_NAMES } from "../server.js";
 import { VERSION } from "../version.js";
-import { fixtureFetch } from "./fixture.js";
+import { startMockNormaHubServer } from "./fixture.js";
 
-let client: Client;
-let server: ReturnType<typeof createNormaHubServer>;
+async function connectPair(apiKey?: string) {
+  const mock = await startMockNormaHubServer();
+  const config = mock.makeConfig(apiKey !== undefined ? { apiKey } : {});
+  const catalog = new CatalogService({ catalogUrl: config.catalogUrl });
+  const apiClient = new NormaHubClient(config);
+  const server = createNormaHubServer({ config, catalog, client: apiClient });
 
-before(async () => {
-  resetCatalogCache();
-  await loadCatalog({ force: true, fetchImpl: fixtureFetch() });
+  const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "mcp-test-client", version: "1.0.0" });
+  await Promise.all([server.connect(serverTransport), client.connect(clientTransport)]);
 
-  const [serverSide, clientSide] = InMemoryTransport.createLinkedPair();
-  server = createNormaHubServer();
-  await server.connect(serverSide);
+  return {
+    mock,
+    client,
+    close: async () => {
+      await Promise.all([client.close(), server.close()]);
+      await mock.close();
+    },
+  };
+}
 
-  client = new Client({ name: "normahub-test", version: "1.0.0" }, { capabilities: {} });
-  await client.connect(clientSide);
-});
+test("MCP handshake, tool schemas/annotations, resources, templates, completions, and dynamic prompts", async () => {
+  const pair = await connectPair(""); // Keyless client tests status, catalog, templates, prompts
+  try {
+    const info = pair.client.getServerVersion();
+    assert.equal(info?.version, VERSION);
 
-after(async () => {
-  await client.close().catch(() => {});
-  await server.close().catch(() => {});
-});
+    // 1. Tools + Annotations + OutputSchemas + Strict validation
+    const listedTools = await pair.client.listTools();
+    assert.equal(listedTools.tools.length, TOOL_NAMES.length);
+    for (const expectedName of TOOL_NAMES) {
+      const tool = listedTools.tools.find((t) => t.name === expectedName);
+      assert.ok(tool, `missing tool ${expectedName}`);
+      assert.ok(tool.annotations, `missing annotations on ${expectedName}`);
+      assert.ok(tool.outputSchema, `missing outputSchema on ${expectedName}`);
+      assert.equal(tool.inputSchema.additionalProperties, false);
+    }
 
-test("handshake reports the package version and helpful instructions", () => {
-  assert.equal(client.getServerVersion()?.name, "io.github.normahubcc/mcp-server-normahub");
-  assert.equal(client.getServerVersion()?.version, VERSION);
-  const instructions = client.getInstructions() ?? "";
-  assert.match(instructions, /normahub_list_models/);
-  assert.match(instructions, /estimate_cost/);
-  assert.deepEqual(
-    Object.keys(client.getServerCapabilities() ?? {}).sort(),
-    ["prompts", "resources", "tools"]
-  );
-});
+    // Strict inputSchema must reject unknown property and non-integer n
+    const bogusRes = await pair.client.callTool({
+      name: "normahub_list_models",
+      arguments: { bogus_arg: true },
+    });
+    assert.equal(bogusRes.isError, true);
+    assert.match(
+      (bogusRes.content as Array<{ text: string }>)[0]?.text ?? "",
+      /Input validation error/,
+    );
 
-test("all eight tools have a usable schema and description", async () => {
-  const { tools } = await client.listTools();
-  assert.deepEqual(
-    tools.map((tool) => tool.name).sort(),
-    [
-      "normahub_estimate_cost",
-      "normahub_generate_image",
-      "normahub_generate_video",
-      "normahub_get_balance",
-      "normahub_image_to_video",
-      "normahub_list_models",
-      "normahub_prompt_model",
-      "normahub_transcribe_audio",
-    ]
-  );
-  assert.equal(tools.length, SERVER_INFO.tools);
+    const floatNRes = await pair.client.callTool({
+      name: "normahub_generate_image",
+      arguments: { prompt: "cat", n: 1.5 },
+    });
+    assert.equal(floatNRes.isError, true);
+    assert.match(
+      (floatNRes.content as Array<{ text: string }>)[0]?.text ?? "",
+      /Input validation error/,
+    );
 
-  for (const tool of tools) {
-    assert.ok(tool.description && tool.description.length > 40, `${tool.name} needs a real description`);
-    assert.equal(tool.inputSchema.type, "object", `${tool.name} schema must be an object`);
+    // 2. Resources & ResourceTemplate & Keyless normahub://status
+    const resources = await pair.client.listResources();
+    const uris = resources.resources.map((r) => r.uri);
+    assert.ok(uris.includes("normahub://models"));
+    assert.ok(uris.includes("normahub://status"));
+
+    const templates = await pair.client.listResourceTemplates();
+    assert.equal(templates.resourceTemplates[0]?.uriTemplate, "normahub://models/{id}");
+
+    const statusRes = await pair.client.readResource({ uri: "normahub://status" });
+    const statusJson = JSON.parse((statusRes.contents[0] as { text: string }).text);
+    assert.equal(statusJson.status, "operational");
+    assert.equal(statusJson.apiKeyConfigured, false);
+    assert.equal(statusJson.catalogSource, "live");
+
+    const modelRes = await pair.client.readResource({ uri: "normahub://models/claude-opus-5-5" });
+    const modelJson = JSON.parse((modelRes.contents[0] as { text: string }).text);
+    assert.equal(modelJson.model.id, "claude-opus-5-5");
+
+    await assert.rejects(
+      () => pair.client.readResource({ uri: "normahub://models/does-not-exist" }),
+      (err: unknown) => err instanceof McpError && err.code === ErrorCode.InvalidParams,
+    );
+
+    // 3. Completions (both resource template and prompt)
+    const resourceCompletions = await pair.client.complete({
+      ref: { type: "ref/resource", uri: "normahub://models/{id}" },
+      argument: { name: "id", value: "claude" },
+    });
+    assert.ok(resourceCompletions.completion.values.includes("claude-opus-5-5"));
+
+    const promptCompletions = await pair.client.complete({
+      ref: { type: "ref/prompt", name: "review_code" },
+      argument: { name: "model", value: "deep" },
+    });
+    assert.ok(promptCompletions.completion.values.includes("deepseek-v4.1-flash-1017"));
+
+    // 4. Dynamic Prompts (use live prices, reject missing required args)
+    const promptRes = await pair.client.getPrompt({
+      name: "cost_optimize_route",
+      arguments: { workload: "classifier", monthly_requests: "50000" },
+    });
+    const promptText = (promptRes.messages[0]?.content as { text: string }).text;
+    assert.match(promptText, /deepseek-v4\.1-flash-1017/);
+    assert.match(promptText, /0\.04\/\$0\.12/);
+
+    await assert.rejects(
+      () => pair.client.getPrompt({ name: "second_opinion", arguments: {} }),
+      (err: unknown) => err instanceof McpError && err.code === ErrorCode.InvalidParams,
+    );
+  } finally {
+    await pair.close();
   }
-  const video = tools.find((tool) => tool.name === "normahub_generate_video");
-  assert.match(String(video?.description), /estimated cost/);
-});
-
-test("list_models over the protocol returns the live catalog", async () => {
-  const result = await client.callTool({ name: "normahub_list_models", arguments: {} });
-  const text = (result.content as Array<{ type: string; text?: string }>)
-    .map((item) => item.text ?? "")
-    .join("\n");
-  assert.match(text, /3 of 3 models \(source: live\)/);
-  assert.equal(result.isError, undefined);
-});
-
-test("unknown tool and bad arguments come back as tool errors, not crashes", async () => {
-  const unknown = await client.callTool({ name: "normahub_do_magic", arguments: {} });
-  assert.equal(unknown.isError, true);
-  assert.match(String((unknown.content as Array<{ text?: string }>)[0]?.text), /Unknown tool "normahub_do_magic"/);
-
-  const badArgs = await client.callTool({ name: "normahub_estimate_cost", arguments: { model: "nope" } });
-  assert.equal(badArgs.isError, true);
-  assert.match(String((badArgs.content as Array<{ text?: string }>)[0]?.text), /Unknown model "nope"/);
-});
-
-test("resources expose the catalog and the gateway status", async () => {
-  const { resources } = await client.listResources();
-  assert.deepEqual(
-    resources.map((resource) => resource.uri),
-    ["normahub://models", "normahub://status"]
-  );
-
-  const models = await client.readResource({ uri: "normahub://models" });
-  const payload = JSON.parse(String((models.contents[0] as { text?: string }).text));
-  assert.equal(payload.total_models, 3);
-  assert.equal(payload.source, "live");
-  assert.match(payload.markdown_summary, /# NormaHub catalog — 3 models/);
-
-  await assert.rejects(() => client.readResource({ uri: "normahub://nope" }), /Unknown resource URI/);
-});
-
-test("prompt templates still render after the refactor", async () => {
-  const { prompts } = await client.listPrompts();
-  assert.equal(prompts.length, 3);
-
-  const review = await client.getPrompt({
-    name: "review_code",
-    arguments: { code: "def add(a, b): return a + b", focus: "security" },
-  });
-  const rendered = String(
-    (review.messages[0]?.content as { text?: string } | undefined)?.text ?? ""
-  );
-  assert.match(rendered, /def add/);
-  assert.match(rendered, /security/i);
 });

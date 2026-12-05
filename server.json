@@ -1,8 +1,15 @@
 {
-  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-09-29/server.schema.json",
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.normahubcc/mcp-server-normahub",
-  "description": "NormaHub MCP server: chat, image, video and audio models with a live model catalog.",
-  "version": "0.2.6",
+  "title": "NormaHub AI Gateway",
+  "description": "Multi-model LLM chat, comparison, routing, cost estimation, and image generation via NormaHub.",
+  "version": "1.0.0",
+  "icons": [
+    {
+      "src": "https://raw.githubusercontent.com/normahubcc/mcp-server-normahub/main/docs/images/logo.png",
+      "mimeType": "image/png"
+    }
+  ],
   "repository": {
     "url": "https://github.com/normahubcc/mcp-server-normahub",
     "source": "github"
@@ -13,14 +20,14 @@
       "registryType": "npm",
       "registryBaseUrl": "https://registry.npmjs.org",
       "identifier": "@normahub/mcp-server",
-      "version": "0.2.6",
+      "version": "1.0.0",
       "transport": {
         "type": "stdio"
       },
       "environmentVariables": [
         {
           "name": "NORMAHUB_API_KEY",
-          "description": "API key from https://normahub.cc/dashboard. Required for chat, image, video and audio tools.",
+          "description": "API key from https://normahub.cc/dashboard. Required for chat, comparison, image, and balance tools.",
           "isRequired": true,
           "isSecret": true
         },
@@ -31,13 +38,61 @@
         },
         {
           "name": "NORMAHUB_DEFAULT_MODEL",
-          "description": "Model used by normahub_prompt_model when the caller omits one.",
+          "description": "Default LLM used by normahub_prompt_model when model is omitted.",
           "default": "claude-sonnet-5-5"
         },
         {
           "name": "NORMAHUB_OFFLINE",
-          "description": "Set to 1 to skip the live catalog and use the bundled snapshot.",
+          "description": "Set to 1 to skip live catalog fetches and use the bundled snapshot.",
           "isSecret": false
+        }
+      ]
+    },
+    {
+      "registryType": "oci",
+      "identifier": "ghcr.io/normahubcc/mcp-server:1.0.0",
+      "transport": {
+        "type": "streamable-http",
+        "url": "http://localhost:3001/mcp"
+      },
+      "environmentVariables": [
+        {
+          "name": "NORMAHUB_MCP_AUTH_TOKEN",
+          "description": "Static Bearer token required by the HTTP server when not using passthrough mode.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "NORMAHUB_MCP_PASSTHROUGH_AUTH",
+          "description": "Set to 1 to forward caller Authorization Bearer key directly to NormaHub API.",
+          "default": "1",
+          "isSecret": false
+        },
+        {
+          "name": "NORMAHUB_API_KEY",
+          "description": "Server-side NormaHub API key when NORMAHUB_MCP_AUTH_TOKEN protects the endpoint.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "PORT",
+          "description": "HTTP listen port.",
+          "default": "3001"
+        },
+        {
+          "name": "HOST",
+          "description": "Bind address (defaults to 127.0.0.1 outside containers).",
+          "default": "0.0.0.0"
+        },
+        {
+          "name": "NORMAHUB_MCP_ALLOWED_HOSTS",
+          "description": "Comma-separated allowed Host headers (or * behind TLS proxy) for DNS rebinding protection.",
+          "isRequired": false
+        },
+        {
+          "name": "NORMAHUB_MCP_ALLOWED_ORIGINS",
+          "description": "Comma-separated allowed browser Origin headers for CORS and Origin enforcement.",
+          "isRequired": false
         }
       ]
     }

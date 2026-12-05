@@ -20,5 +20,5 @@ jobs:
         with:
           normahub_api_key: ${{ secrets.NORMAHUB_API_KEY }}
           github_token: ${{ secrets.GITHUB_TOKEN }}
-          model: 'deepseek-v4.1-flash'
+          model: 'deepseek-v4.1-flash-1017'
           fail_on_critical: false

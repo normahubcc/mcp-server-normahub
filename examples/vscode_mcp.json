@@ -1,0 +1,23 @@
+{
+  "inputs": [
+    {
+      "type": "promptString",
+      "id": "normahub_api_key",
+      "description": "NormaHub API key from https://normahub.cc/dashboard",
+      "password": true
+    }
+  ],
+  "servers": {
+    "normahub": {
+      "type": "stdio",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@normahub/mcp-server"
+      ],
+      "env": {
+        "NORMAHUB_API_KEY": "${input:normahub_api_key}"
+      }
+    }
+  }
+}

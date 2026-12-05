@@ -1,0 +1,6 @@
+# Add to ~/.codex/config.toml (never commit secrets inside a repo).
+
+[mcp_servers.normahub]
+command = "npx"
+args = ["-y", "@normahub/mcp-server"]
+env_vars = ["NORMAHUB_API_KEY"]

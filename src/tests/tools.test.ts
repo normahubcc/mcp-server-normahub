@@ -1,252 +1,161 @@
-import test, { before, after } from "node:test";
 import assert from "node:assert/strict";
+import test from "node:test";
+import { Client } from "@modelcontextprotocol/sdk/client/index.js";
+import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
+import { CatalogService } from "../catalog/index.js";
+import { NormaHubClient } from "../client/index.js";
+import { createNormaHubServer } from "../server.js";
+import { startMockNormaHubServer } from "./fixture.js";
 
-import { CONFIG } from "../config.js";
-import { loadCatalog, resetCatalogCache } from "../catalog.js";
-import { NormaHubApiError } from "../errors.js";
-import { handleAccountTool, handleBalanceTool, handleEstimateCostTool } from "../tools/account.js";
-import { handleChatTool } from "../tools/chat.js";
-import { handleImageTool } from "../tools/image.js";
-import { handleVideoTool, defaultVideoModelId } from "../tools/video.js";
-import { handleAudioTool } from "../tools/audio.js";
-import { mimeTypeFor } from "../client.js";
-import { fixtureFetch } from "./fixture.js";
+async function setupToolsEnv(initial = {}) {
+  const mock = await startMockNormaHubServer(initial);
+  const config = mock.makeConfig();
+  const catalog = new CatalogService({ catalogUrl: config.catalogUrl });
+  const apiClient = new NormaHubClient(config);
+  const server = createNormaHubServer({ config, catalog, client: apiClient });
 
-const originalFetch = globalThis.fetch;
+  const [ct, st] = InMemoryTransport.createLinkedPair();
+  const client = new Client({ name: "tools-test-client", version: "1.0.0" });
+  await Promise.all([server.connect(st), client.connect(ct)]);
 
-before(async () => {
-  resetCatalogCache();
-  await loadCatalog({ force: true, fetchImpl: fixtureFetch() });
-  CONFIG.apiKey = "test-key";
-});
-
-after(() => {
-  globalThis.fetch = originalFetch;
-  CONFIG.apiKey = "";
-});
-
-function textOf(result: { content: Array<Record<string, unknown>> }): string {
-  return result.content
-    .map((item) => (typeof item.text === "string" ? item.text : ""))
-    .filter(Boolean)
-    .join("\n");
+  return {
+    mock,
+    client,
+    close: async () => {
+      await Promise.all([client.close(), server.close()]);
+      await mock.close();
+    },
+  };
 }
 
-test("list_models renders live prices and the real model count", async () => {
-  const result = await handleAccountTool({});
-  const text = textOf(result);
-  assert.match(text, /3 of 3 models \(source: live\)/);
-  assert.match(text, /claude-sonnet-5-5\s+Anthropic\s+llm/);
-  assert.match(text, /\$0\.35\/\$1\.8 per 1M/);
-  assert.match(text, /\$0\.04\/image/);
-  assert.match(text, /\$0\.2\/sec/);
-  assert.doesNotMatch(text, /30 active models/);
-});
-
-test("list_models filters by category and query", async () => {
-  const videos = textOf(await handleAccountTool({ category: "video" }));
-  assert.match(videos, /grok-imagine-video-1\.5/);
-  assert.doesNotMatch(videos, /claude-sonnet/);
-
-  const search = textOf(await handleAccountTool({ query: "image" }));
-  assert.match(search, /gpt-image-2\.5-flare/);
-  assert.doesNotMatch(search, /grok-imagine-video/);
-
-  await assert.rejects(() => handleAccountTool({ category: "audio-magic" }), /must be one of/);
-});
-
-test("estimate_cost does token, cache, image and video arithmetic", async () => {
-  const tokens = textOf(
-    await handleEstimateCostTool({
-      model: "claude-sonnet-5-5",
-      input_tokens: 1_000_000,
-      output_tokens: 0,
-    })
-  );
-  assert.match(tokens, /Estimated cost: \$0\.3500 USD/);
-
-  const cached = textOf(
-    await handleEstimateCostTool({
-      model: "claude-sonnet-5-5",
-      input_tokens: 1_000_000,
-      cached_input_tokens: 500_000,
-      output_tokens: 0,
-    })
-  );
-  assert.match(cached, /500000 cached @ \$0\.3\/1M/);
-  assert.match(cached, /Estimated cost: \$0\.3250 USD/);
-
-  const images = textOf(await handleEstimateCostTool({ model: "gpt-image-2.5-flare", image_count: 3 }));
-  assert.match(images, /Estimated cost: \$0\.1200 USD/);
-
-  const video = textOf(
-    await handleEstimateCostTool({
-      model: "grok-imagine-video-1.5",
-      video_seconds: 5,
-      resolution: "720p",
-    })
-  );
-  assert.match(video, /720p @ \$0\.2\/sec/);
-  assert.match(video, /Estimated cost: \$1\.0000 USD/);
-});
-
-test("estimate_cost refuses wrong modality and missing numbers", async () => {
-  await assert.rejects(
-    () => handleEstimateCostTool({ model: "gpt-image-2.5-flare", input_tokens: 1000 }),
-    /is a image model/
-  );
-  await assert.rejects(() => handleEstimateCostTool({ model: "claude-sonnet-5-5" }), /input_tokens/);
-  await assert.rejects(
-    () =>
-      handleEstimateCostTool({
-        model: "claude-sonnet-5-5",
-        input_tokens: 100,
-        cached_input_tokens: 200,
-      }),
-    /cannot exceed/
-  );
-  await assert.rejects(() => handleEstimateCostTool({ model: "nope-1" }), /Unknown model "nope-1"/);
-});
-
-test("chat tool returns the answer with usage and estimated cost", async () => {
-  globalThis.fetch = (async (input: string | URL | Request) => {
-    const url = String(input);
-    assert.match(url, /\/chat\/completions$/);
-    return new Response(
-      JSON.stringify({
-        id: "cmpl-1",
-        model: "claude-sonnet-5-5",
-        choices: [{ message: { role: "assistant", content: "pong" }, finish_reason: "stop" }],
-        usage: { prompt_tokens: 1_000_000, completion_tokens: 0, total_tokens: 1_000_000 },
-      }),
-      { status: 200, headers: { "Content-Type": "application/json" } }
-    );
-  }) as typeof fetch;
-
-  const text = textOf(await handleChatTool({ model: "claude-sonnet-5-5", prompt: "ping" }));
-  assert.match(text, /tokens: 1000000 in \/ 0 out/);
-  assert.match(text, /estimated cost: \$0\.350000/);
-  assert.match(text, /pong$/);
-});
-
-test("chat tool validates arguments before spending a call", async () => {
-  await assert.rejects(() => handleChatTool({ model: "claude-sonnet-5-5" }), /prompt.*messages/);
-  await assert.rejects(
-    () => handleChatTool({ model: "claude-sonnet-5-5", prompt: "x", temperature: 9 }),
-    /temperature/
-  );
-  await assert.rejects(
-    () =>
-      handleChatTool({
-        model: "claude-sonnet-5-5",
-        messages: [{ role: "wizard", content: "hi" }],
-      }),
-    /role/
-  );
-});
-
-test("image tool returns the URL and the price of the batch", async () => {
-  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-    assert.match(String(input), /\/images\/generations$/);
-    const body = JSON.parse(String(init?.body));
-    assert.equal(body.model, "gpt-image-2.5-flare");
-    assert.equal(body.size, "1024x1024");
-    return new Response(JSON.stringify({ created: 1, data: [{ url: "https://cdn.normahub.cc/x.png" }] }), {
-      status: 200,
-      headers: { "Content-Type": "application/json" },
+test("normahub_list_models, normahub_recommend_model, and normahub_estimate_cost work with live pricing", async () => {
+  const env = await setupToolsEnv();
+  try {
+    const listRes = await env.client.callTool({
+      name: "normahub_list_models",
+      arguments: { category: "image", sort: "price_asc", limit: 10 },
     });
-  }) as typeof fetch;
+    const listData = listRes.structuredContent as {
+      totalMatching: number;
+      models: Array<{ id: string }>;
+    };
+    assert.equal(listData.totalMatching, 2);
+    assert.equal(listData.models[0]?.id, "gpt-image-2.5-sunburst");
 
-  const text = textOf(await handleImageTool({ prompt: "a red cube", n: 2 }));
-  assert.match(text, /Image generated — gpt-image-2\.5-flare, 1024x1024, 2 image/);
-  assert.match(text, /Estimated list cost: \$0\.0800 USD/);
-  assert.match(text, /https:\/\/cdn\.normahub\.cc\/x\.png/);
+    const recRes = await env.client.callTool({
+      name: "normahub_recommend_model",
+      arguments: { task: "fast_cheap", budget: "low", top_k: 2 },
+    });
+    const recData = recRes.structuredContent as { recommendations: Array<{ id: string }> };
+    assert.equal(recData.recommendations.length, 2);
+    assert.equal(recData.recommendations[0]?.id, "deepseek-v4.1-flash-1017");
+
+    // Image * requests multiplication fix: $0.04 * 2 images * 5 requests = $0.40
+    const imgCostRes = await env.client.callTool({
+      name: "normahub_estimate_cost",
+      arguments: { model: "gpt-image-2.5-sunburst", images: 2, requests: 5 },
+    });
+    const imgCost = imgCostRes.structuredContent as { perRequestUsd: number; totalUsd: number };
+    assert.equal(imgCost.perRequestUsd, 0.08);
+    assert.equal(imgCost.totalUsd, 0.4);
+
+    // Null price must stay null, never $0
+    const nullCostRes = await env.client.callTool({
+      name: "normahub_estimate_cost",
+      arguments: { model: "null-priced-llm", input_tokens: 1000, output_tokens: 500 },
+    });
+    const nullCost = nullCostRes.structuredContent as { totalUsd: number | null };
+    assert.equal(nullCost.totalUsd, null);
+
+    // cached_input_tokens > input_tokens fails cleanly
+    const invalidCacheRes = await env.client.callTool({
+      name: "normahub_estimate_cost",
+      arguments: { model: "claude-sonnet-5-5", input_tokens: 100, cached_input_tokens: 200 },
+    });
+    assert.equal(invalidCacheRes.isError, true);
+  } finally {
+    await env.close();
+  }
 });
 
-test("video tool resolves a live model, polls with progress and reports cost", async () => {
-  const progress: Array<Record<string, unknown>> = [];
-  globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
-    const url = String(input);
-    if (url.endsWith("/videos") && init?.method === "POST") {
-      const body = JSON.parse(String(init.body));
-      assert.equal(body.model, "grok-imagine-video-1.5");
-      assert.equal(body.duration, 5);
-      assert.equal(body.aspect_ratio, "16:9");
-      return new Response(JSON.stringify({ id: "task-1", status: "queued" }), { status: 200 });
-    }
-    if (url.includes("/videos/status/task-1")) {
-      return new Response(
-        JSON.stringify({ id: "task-1", status: "completed", video_url: "https://cdn.normahub.cc/v.mp4" }),
-        { status: 200 }
-      );
-    }
-    throw new Error(`unexpected request: ${url}`);
-  }) as typeof fetch;
+test("normahub_prompt_model and normahub_compare_models execute and report progress", async () => {
+  const env = await setupToolsEnv();
+  try {
+    // claude-opus-5-5 routes via /v1/messages automatically
+    const opusRes = await env.client.callTool({
+      name: "normahub_prompt_model",
+      arguments: { model: "claude-opus-5-5", prompt: "Explain MCP" },
+    });
+    assert.equal(opusRes.isError, undefined);
+    const opusData = opusRes.structuredContent as {
+      endpoint: string;
+      estimatedCostUsd: number;
+    };
+    assert.equal(opusData.endpoint, "/v1/messages");
+    assert.ok(opusData.estimatedCostUsd > 0);
 
-  const result = await handleVideoTool(
-    { prompt: "drone over a lake", duration: 5, aspect_ratio: "16:9" },
-    {
-      _meta: { progressToken: "p1" },
-      sendNotification: async (notification) => {
-        progress.push(notification.params ?? {});
+    // Parallel compare with progress updates
+    const progressEvents: number[] = [];
+    const cmpRes = await env.client.callTool(
+      {
+        name: "normahub_compare_models",
+        arguments: {
+          prompt: "Compare caching trade-offs",
+          models: ["claude-sonnet-5-5", "claude-opus-5-5", "gpt-6.2-sol"],
+        },
       },
-    }
-  );
-
-  assert.equal(await defaultVideoModelId(), "grok-imagine-video-1.5");
-  assert.match(textOf(result), /task task-1/);
-  assert.match(textOf(result), /https:\/\/cdn\.normahub\.cc\/v\.mp4/);
-  assert.match(textOf(result), /~\$1\.0000 USD/);
-  assert.ok(progress.length >= 1, "at least the queued notification is sent");
+      undefined,
+      {
+        onprogress: (p) => progressEvents.push(p.progress),
+      },
+    );
+    const cmpData = cmpRes.structuredContent as {
+      succeededCount: number;
+      failedCount: number;
+      totalEstimatedCostUsd: number;
+      results: Array<{ model: string; ok: boolean }>;
+    };
+    assert.equal(cmpData.succeededCount, 3);
+    assert.equal(cmpData.failedCount, 0);
+    assert.ok(cmpData.totalEstimatedCostUsd > 0);
+    assert.ok(progressEvents.length >= 2);
+  } finally {
+    await env.close();
+  }
 });
 
-test("video tool rejects a stale hardcoded model id with suggestions", async () => {
-  await assert.rejects(
-    () => handleVideoTool({ prompt: "x", model: "seedance-2.5" }),
-    /Unknown model "seedance-2\.5"/
-  );
-  await assert.rejects(
-    () => handleVideoTool({ prompt: "x", aspect_ratio: "wide" }),
-    /aspect_ratio must look like/
-  );
-  await assert.rejects(
-    () => handleImageTool({ prompt: "x", model: "claude-sonnet-5-5" }),
-    /is a llm model/
-  );
-});
+test("normahub_generate_image detects PNG/WebP MIME types and handles balance responses safely", async () => {
+  const env = await setupToolsEnv({ imageMode: "b64_webp", balanceMode: "200_valid" });
+  try {
+    const imgRes = await env.client.callTool({
+      name: "normahub_generate_image",
+      arguments: { prompt: "Minimal geometric icon", n: 2 },
+    });
+    const contentBlocks = imgRes.content as Array<{ type: string; mimeType?: string }>;
+    const imgBlock = contentBlocks.find((b) => b.type === "image");
+    assert.equal(imgBlock?.mimeType, "image/webp");
 
-test("balance reports auth failures instead of a fake positive balance", async () => {
-  globalThis.fetch = (async () =>
-    new Response(JSON.stringify({ error: { message: "invalid api key", code: "invalid_api_key" } }), {
-      status: 401,
-      headers: { "Content-Type": "application/json" },
-    })) as typeof fetch;
+    // Mock returned 1 item even though n=2 was requested -> charge for actual 1 * $0.04 = $0.04
+    const imgStruct = imgRes.structuredContent as {
+      model: string;
+      generatedCount: number;
+      estimatedCostUsd: number;
+    };
+    assert.equal(imgStruct.model, "gpt-image-2.5-sunburst");
+    assert.equal(imgStruct.generatedCount, 1);
+    assert.equal(imgStruct.estimatedCostUsd, 0.04);
 
-  await assert.rejects(
-    () => handleBalanceTool({}),
-    (error: unknown) =>
-      error instanceof NormaHubApiError &&
-      error.status === 401 &&
-      /invalid api key/.test(error.message)
-  );
+    // Valid numeric balance
+    const balOk = await env.client.callTool({ name: "normahub_get_balance", arguments: {} });
+    assert.equal((balOk.structuredContent as { balance: number }).balance, 420.5);
 
-  globalThis.fetch = (async () => new Response("not found", { status: 404 })) as typeof fetch;
-  const text = textOf(await handleBalanceTool({}));
-  assert.match(text, /does not expose \/v1\/balance/);
-  assert.match(text, /Do not assume a positive balance/);
-});
-
-test("missing API key fails with an actionable message, not a 401", async () => {
-  CONFIG.apiKey = "";
-  await assert.rejects(() => handleChatTool({ model: "claude-sonnet-5-5", prompt: "x" }), /NORMAHUB_API_KEY/);
-  CONFIG.apiKey = "test-key";
-});
-
-test("audio tool checks the source and picks the real content type", async () => {
-  await assert.rejects(() => handleAudioTool({}), /Provide 'file_path' or 'url'/);
-  await assert.rejects(() => handleAudioTool({ file_path: "/nope/missing.mp3" }), /not found/);
-  await assert.rejects(() => handleAudioTool({ url: "ftp://host/a.mp3" }), /Only http/);
-  assert.equal(mimeTypeFor("voice.M4A"), "audio/mp4");
-  assert.equal(mimeTypeFor("clip.mp3"), "audio/mpeg");
-  assert.equal(mimeTypeFor("unknown.bin"), "application/octet-stream");
+    // Non-numeric balance payload NEVER renders "NaN"
+    env.mock.state.balanceMode = "200_nan";
+    const balNan = await env.client.callTool({ name: "normahub_get_balance", arguments: {} });
+    const balContent = balNan.content as Array<{ text: string }>;
+    const text = balContent[0]?.text ?? "";
+    assert.equal(text.includes("NaN"), false);
+  } finally {
+    await env.close();
+  }
 });

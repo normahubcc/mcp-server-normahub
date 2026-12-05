@@ -17,12 +17,18 @@ jobs:
           node-version: '22'
           cache: 'npm'
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --ignore-scripts
+      - name: Lint and format check (Biome)
+        run: npx --yes @biomejs/biome@2.5.1 check src scripts
+      - name: TypeScript typecheck
+        run: npm run typecheck
       - name: Build TypeScript
         run: npm run build
-      - name: Release preflight (name, versions, server.json)
+      - name: Release preflight (metadata, server.json, runtime version)
         run: npm run check:release
-      - name: Type-check tests and run the suite
+      - name: Run offline test suite
         run: npm test
-      - name: Verify the published tarball contents
+      - name: Dependency vulnerability audit
+        run: npm audit --audit-level=moderate
+      - name: Verify npm tarball contents
         run: npm pack --dry-run

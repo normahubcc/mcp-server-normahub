@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 /**
- * Stdio entry point — the transport used by Cursor, Claude Desktop, Zed and
- * Continue. `npx -y @normahub/mcp-server`.
+ * Stdio entry point for MCP clients (Claude Desktop, Claude Code, Cursor, VS Code, Windsurf, Zed, Codex).
  */
 
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
+import { CatalogService } from "./catalog/index.js";
+import { NormaHubClient } from "./client/index.js";
+import { formatStartupDiagnostics, loadConfig } from "./config.js";
 import { createNormaHubServer } from "./server.js";
 import { VERSION } from "./version.js";
 
@@ -13,26 +15,24 @@ function usage(): string {
     `NormaHub MCP Server ${VERSION}`,
     "",
     "Usage:",
-    "  normahub-mcp                 start the stdio server (MCP clients)",
+    "  normahub-mcp                 start the stdio MCP server",
     "  normahub-mcp --version       print the version",
     "  normahub-mcp --help          print this help",
     "",
     "Environment:",
-    "  NORMAHUB_API_KEY             required for chat, image, video and audio",
+    "  NORMAHUB_API_KEY             required for chat, comparison, image, and balance tools",
     "  NORMAHUB_BASE_URL            default https://api.normahub.cc/v1",
+    "  NORMAHUB_CATALOG_URL         default https://api.normahub.cc/api/v1/public/models",
     "  NORMAHUB_DEFAULT_MODEL       default claude-sonnet-5-5",
-    "  NORMAHUB_OFFLINE             set to 1 to use the bundled catalog only",
+    "  NORMAHUB_DEFAULT_IMAGE_MODEL optional override for default image generation model",
+    "  NORMAHUB_TIMEOUT_MS          request timeout in ms (default 120000)",
+    "  NORMAHUB_OFFLINE             set to 1 to skip live catalog fetches and use snapshot",
     "",
-    "HTTP and SSE transports are served by normahub-mcp-http (port 3001 by default).",
+    "HTTP transport is served by normahub-mcp-http (loopback 127.0.0.1:3001 by default).",
     "",
   ].join("\n");
 }
 
-/**
- * Handles the flags a registry reviewer or a user runs by hand. Returns true
- * when the process should stop here, so the stdio server never starts and
- * stdout stays clean for the protocol.
- */
 function handleCli(argv: readonly string[]): boolean {
   if (argv.includes("--version") || argv.includes("-V")) {
     process.stdout.write(`${VERSION}\n`);
@@ -46,10 +46,20 @@ function handleCli(argv: readonly string[]): boolean {
 }
 
 async function main(): Promise<void> {
-  const server = createNormaHubServer();
+  const config = loadConfig();
+  for (const line of formatStartupDiagnostics(config)) {
+    console.error(line);
+  }
+
+  const catalog = new CatalogService({
+    catalogUrl: config.catalogUrl,
+    offline: config.offline,
+  });
+  const client = new NormaHubClient(config);
+  const server = createNormaHubServer({ config, catalog, client });
   const transport = new StdioServerTransport();
+
   await server.connect(transport);
-  // stdout belongs to the protocol; diagnostics must go to stderr.
   console.error(`NormaHub MCP Server ${VERSION} ready on stdio.`);
 
   const shutdown = async () => {
@@ -63,7 +73,7 @@ async function main(): Promise<void> {
 if (!handleCli(process.argv.slice(2))) {
   main().catch((error: unknown) => {
     console.error(
-      `Fatal error starting NormaHub MCP Server: ${error instanceof Error ? error.message : String(error)}`
+      `Fatal error starting NormaHub MCP Server: ${error instanceof Error ? error.message : String(error)}`,
     );
     process.exit(1);
   });

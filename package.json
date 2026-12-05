@@ -1,8 +1,8 @@
 {
   "name": "@normahub/mcp-server",
-  "version": "0.2.6",
+  "version": "1.0.0",
   "mcpName": "io.github.normahubcc/mcp-server-normahub",
-  "description": "MCP server for NormaHub: chat, image, video and audio models with live catalog. Stdio and HTTP transports.",
+  "description": "MCP server for NormaHub: multi-model chat, comparison, routing, cost estimation, and image generation with a live catalog.",
   "main": "dist/index.js",
   "type": "module",
   "engines": {
@@ -23,15 +23,18 @@
     "CHANGELOG.md"
   ],
   "scripts": {
-    "build": "tsc",
-    "test": "tsc && node --test \"dist/tests/*.test.js\"",
+    "build": "node -e \"import('node:fs').then(fs=>fs.rmSync('dist',{recursive:true,force:true}))\" && tsc",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check src scripts",
+    "test": "npm run build && node --test \"dist/tests/*.test.js\"",
     "start": "node dist/index.js",
     "start:http": "node dist/sse.js",
     "start:sse": "node dist/sse.js",
     "inspect": "npx @modelcontextprotocol/inspector node dist/index.js",
     "watch": "tsc --watch",
-    "prepublishOnly": "npm run build && npm run check:release && npm test",
-    "check:release": "node scripts/check-release.mjs"
+    "update:snapshot": "node scripts/update-snapshot.mjs",
+    "check:release": "node scripts/check-release.mjs",
+    "prepublishOnly": "npm run build && npm run check:release && npm test"
   },
   "keywords": [
     "mcp",
@@ -42,7 +45,6 @@
     "openai",
     "anthropic",
     "deepseek",
-    "video-generation",
     "ai-agents",
     "russia"
   ],
@@ -57,7 +59,8 @@
     "url": "https://github.com/normahubcc/mcp-server-normahub/issues"
   },
   "dependencies": {
-    "@modelcontextprotocol/sdk": "^1.32.1"
+    "@modelcontextprotocol/sdk": "^1.32.1",
+    "zod": "^4.0.0"
   },
   "devDependencies": {
     "@types/node": "^22.10.0",

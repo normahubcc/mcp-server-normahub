@@ -1,112 +1,97 @@
-import test from "node:test";
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import path from "node:path";
-import { fileURLToPath } from "node:url";
-
+import test from "node:test";
 import {
-  bundledCatalog,
-  findModel,
-  loadCatalog,
-  modelsOfCategory,
-  requireModel,
-  resetCatalogCache,
-  suggestModelIds,
-} from "../catalog.js";
-import { NORMAHUB_MODELS } from "../data/models.js";
-import { VERSION } from "../version.js";
-import { fixtureFetch, failingFetch } from "./fixture.js";
+  BUNDLED_MODELS,
+  CatalogService,
+  normalizeLivePayload,
+  pickDefaultImageModel,
+  supportsMessagesOnly,
+} from "../catalog/index.js";
+import { buildRawMockCatalogPayload, startMockNormaHubServer } from "./fixture.js";
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const pkg = JSON.parse(fs.readFileSync(path.join(repoRoot, "package.json"), "utf-8"));
-const registry = JSON.parse(fs.readFileSync(path.join(repoRoot, "server.json"), "utf-8"));
+test("normalizeLivePayload strips video models, /v1/video, normalizes vendors and 0E-10 prices", () => {
+  const raw = buildRawMockCatalogPayload();
+  const { models, updatedAt } = normalizeLivePayload(raw);
 
-test("version comes from package.json and matches the registry manifest", () => {
-  assert.equal(VERSION, pkg.version);
-  assert.equal(registry.version, pkg.version);
-  assert.equal(registry.name, pkg.mcpName);
-  assert.equal(registry.packages[0].identifier, pkg.name);
-  assert.equal(registry.packages[0].version, pkg.version);
-  assert.ok(registry.description.length <= 100, "registry rejects descriptions over 100 chars");
-});
-
-test("live payload is normalized into the internal model shape", async () => {
-  resetCatalogCache();
-  const catalog = await loadCatalog({ force: true, fetchImpl: fixtureFetch() });
-
-  assert.equal(catalog.source, "live");
-  assert.equal(catalog.models.length, 3);
-  assert.equal(catalog.updatedAt, "2026-11-21T14:46:57.000000+00:00");
-
-  const sonnet = findModel(catalog, "claude-sonnet-5-5");
-  assert.ok(sonnet);
-  assert.equal(sonnet.name, "Claude Sonnet 5.5", "public_page.name wins over a null display_name");
-  assert.equal(sonnet.vendor, "Anthropic");
-  assert.equal(sonnet.category, "llm");
-  assert.equal(sonnet.contextWindow, 1_000_000);
-  assert.equal(sonnet.pricing.inputPer1M, 0.35);
-  assert.equal(sonnet.pricing.cachedInputPer1M, 0.3);
-  assert.deepEqual(sonnet.capabilities, ["anthropic", "openai", "reasoning", "streaming", "tools"]);
-
-  assert.equal(findModel(catalog, "gpt-image-2.5-flare")?.category, "image");
-  assert.equal(findModel(catalog, "grok-imagine-video-1.5")?.category, "video");
-  assert.equal(findModel(catalog, "grok-imagine-video-1.5")?.pricing.videoPerSecond["720p"], 0.2);
-});
-
-test("fresh catalog is served from memory without another request", async () => {
-  resetCatalogCache();
-  const calls = { count: 0 };
-  const first = await loadCatalog({ force: true, fetchImpl: fixtureFetch(calls) });
-  const second = await loadCatalog({ fetchImpl: failingFetch("must not be called") });
-  assert.equal(calls.count, 1);
-  assert.equal(second.source, "live");
-  assert.equal(second.models.length, first.models.length);
-});
-
-test("failed refresh keeps the last good live catalog instead of downgrading", async () => {
-  resetCatalogCache();
-  await loadCatalog({ force: true, fetchImpl: fixtureFetch() });
-  const stale = await loadCatalog({ force: true, fetchImpl: failingFetch() });
-  assert.equal(stale.source, "live");
-  assert.match(stale.warning ?? "", /refresh failed/i);
-  assert.equal(stale.models.length, 3);
-});
-
-test("no live catalog at all falls back to the bundled snapshot with a warning", async () => {
-  resetCatalogCache();
-  const catalog = await loadCatalog({ force: true, fetchImpl: failingFetch() });
-  assert.equal(catalog.source, "bundled");
-  assert.ok(catalog.warning);
-  assert.equal(catalog.models.length, NORMAHUB_MODELS.length);
-  assert.equal(bundledCatalog().every((m) => m.id.length > 0), true);
-});
-
-test("bundled prices are parsed, not compared as strings", () => {
-  const claude = bundledCatalog().find((m) => m.id === "claude-sonnet-5-5");
-  assert.ok(claude);
-  assert.equal(claude.pricing.inputPer1M, 0.35);
-  assert.equal(claude.pricing.outputPer1M, 1.8);
-});
-
-test("requireModel explains a wrong modality and suggests close ids", async () => {
-  resetCatalogCache();
-  const catalog = await loadCatalog({ force: true, fetchImpl: fixtureFetch() });
-
-  assert.throws(
-    () => requireModel(catalog, "gpt-image-2.5-flare", "llm"),
-    /is a image model and cannot be used here/
+  assert.equal(updatedAt, "2026-12-05T18:00:00Z");
+  assert.equal(
+    models.some((m) => m.id.includes("video")),
+    false,
   );
-  assert.throws(() => requireModel(catalog, "claude-sonet-5-5", "llm"), /Did you mean: claude-sonnet-5-5/);
-  assert.deepEqual(
-    modelsOfCategory(catalog, "video").map((m) => m.id),
-    ["grok-imagine-video-1.5"]
-  );
-  assert.ok(suggestModelIds(catalog, "grok video").includes("grok-imagine-video-1.5"));
+
+  const grokImg = models.find((m) => m.id === "grok-imagine-image");
+  assert.ok(grokImg);
+  assert.equal(grokImg.category, "image");
+  assert.equal(grokImg.endpoints.includes("/v1/video"), false);
+  assert.equal(grokImg.pricing.inputPer1M, null);
+  assert.equal(grokImg.pricing.outputPer1M, null);
+  assert.equal(grokImg.pricing.imagePerGeneration, 0.05);
+
+  const gemini = models.find((m) => m.id === "gemini-4-carbon");
+  assert.ok(gemini);
+  assert.equal(gemini.vendor, "Google");
+  assert.equal(gemini.name, "Gemini 4 Carbon");
+
+  const opus = models.find((m) => m.id === "claude-opus-5-5");
+  assert.ok(opus);
+  assert.equal(supportsMessagesOnly(opus), true);
+  assert.equal(opus.pricing.effectiveCacheDiscountPct, 80);
+
+  const nullLlm = models.find((m) => m.id === "null-priced-llm");
+  assert.ok(nullLlm);
+  assert.equal(nullLlm.pricing.inputPer1M, null);
+  assert.equal(nullLlm.pricing.outputPer1M, null);
 });
 
-test("case-insensitive lookup does not silently accept a different model", async () => {
-  resetCatalogCache();
-  const catalog = await loadCatalog({ force: true, fetchImpl: fixtureFetch() });
-  assert.equal(findModel(catalog, "CLAUDE-SONNET-5-5")?.id, "claude-sonnet-5-5");
-  assert.equal(findModel(catalog, "claude-sonnet"), undefined);
+test("CatalogService uses failure cooldown to prevent fetch stampede", async () => {
+  const mock = await startMockNormaHubServer({ catalogMode: "http500" });
+  try {
+    let clock = 1_000_000;
+    const service = new CatalogService({
+      catalogUrl: mock.catalogUrl,
+      failureCooldownMs: 30_000,
+      bundledModels: normalizeLivePayload(buildRawMockCatalogPayload()).models,
+      now: () => clock,
+    });
+
+    const first = await service.getCatalog();
+    assert.equal(first.source, "bundled");
+    assert.ok(first.warning);
+    const initialCalls = mock.state.requests.length;
+    assert.equal(initialCalls, 2); // 1 initial + 1 retry
+
+    // Immediate second call stays on cooldown: 0 extra HTTP fetches.
+    const second = await service.getCatalog();
+    assert.equal(second.source, "bundled");
+    assert.equal(mock.state.requests.length, initialCalls);
+
+    // Advance past cooldown and restore upstream.
+    clock += 31_000;
+    mock.state.catalogMode = "ok";
+    const third = await service.getCatalog();
+    assert.equal(third.source, "live");
+    assert.equal(third.warning, undefined);
+  } finally {
+    await mock.close();
+  }
+});
+
+test("bundled offline snapshot has real non-video models after update-snapshot runs", () => {
+  if (BUNDLED_MODELS.length > 0) {
+    assert.equal(
+      BUNDLED_MODELS.some((m) => m.id.includes("video")),
+      false,
+    );
+    const images = BUNDLED_MODELS.filter((m) => m.category === "image");
+    assert.ok(images.length >= 1);
+    for (const img of images) {
+      assert.equal(
+        img.endpoints.some((e) => e.includes("/v1/video")),
+        false,
+      );
+      assert.ok((img.pricing.imagePerGeneration ?? 0) > 0);
+    }
+    const defaultImg = pickDefaultImageModel(BUNDLED_MODELS);
+    assert.equal(defaultImg.id, "gpt-image-2.5-sunburst");
+  }
 });

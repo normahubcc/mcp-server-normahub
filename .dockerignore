@@ -1,0 +1,10 @@
+.git
+.github
+node_modules
+dist
+docs
+examples
+*.md
+.env*
+biome.json
+scripts/update-snapshot.mjs

@@ -1,33 +1,55 @@
-# Готовые конфигурации подключения NormaHub MCP Server
+# Client Configuration Examples
 
-Здесь собраны шаблоны конфигурации для быстрого подключения NormaHub MCP Server к популярным средам разработки и AI-ассистентам.
+Ready-to-copy MCP configuration templates for popular clients.
+
+> **Security Warning:** Never store your real `NORMAHUB_API_KEY` inside a
+> committed repository file such as `.cursor/mcp.json` or `.vscode/mcp.json`.
+> Prefer global user configs (`~/.cursor/mcp.json`) or editor secret prompts
+> (`${input:normahub_api_key}` / `${env:NORMAHUB_API_KEY}`).
 
 ## 1. Claude Desktop
-Файл: [`claude_desktop_config.json`](claude_desktop_config.json)
 
-Расположение файла на вашей системе:
-- **macOS:** `~/Library/Application Support/Claude/claude_desktop_config.json`
-- **Linux:** `~/.config/Claude/claude_desktop_config.json`
-- **Windows:** `%APPDATA%\Claude\claude_desktop_config.json`
+Copy [`claude_desktop_config.json`](claude_desktop_config.json) to:
 
-## 2. Cursor IDE
-Файл: [`cursor_settings.json`](cursor_settings.json)
+- macOS: `~/Library/Application Support/Claude/claude_desktop_config.json`
+- Linux: `~/.config/Claude/claude_desktop_config.json`
+- Windows: `%APPDATA%\Claude\claude_desktop_config.json`
 
-Создайте в корне вашего рабочего проекта файл `.cursor/mcp.json` и вставьте содержимое, заменив `YOUR_NORMAHUB_API_KEY` на ваш реальный ключ.
+## 2. Claude Code
 
-## 3. Zed Editor
-Файл: [`zed_settings.json`](zed_settings.json)
+See [`claude_code.md`](claude_code.md).
 
-Добавьте секцию `context_servers` в настройки Zed (`~/.config/zed/settings.json`).
+## 3. Cursor
 
-## 4. Continue.dev (VS Code / JetBrains)
-Файл: [`continue_config.json`](continue_config.json)
+Copy [`cursor_settings.json`](cursor_settings.json) into your user config at
+`~/.cursor/mcp.json`.
 
-Добавьте секцию в `~/.continue/config.json`.
+## 4. VS Code (Copilot Chat / Agent Mode)
 
-## 5. Удалённый сервер (Streamable HTTP)
-Файл: [`http_client.json`](http_client.json)
+Copy [`vscode_mcp.json`](vscode_mcp.json) to `.vscode/mcp.json`. It prompts
+securely via `${input:normahub_api_key}` instead of storing plaintext secrets.
 
-Для сервера, запущенного через Docker или на отдельной машине (`npm run start:http`).
-Клиент подключается к `http://host:3001/mcp`; ключ задаётся в окружении сервера, а не в конфиге клиента.
-Устаревшие клиенты, которым нужен только SSE, используют `http://host:3001/sse`.
+## 5. Windsurf
+
+Merge [`windsurf_mcp.json`](windsurf_mcp.json) into
+`~/.codeium/windsurf/mcp_config.json`.
+
+## 6. Zed
+
+Merge [`zed_settings.json`](zed_settings.json) into
+`~/.config/zed/settings.json`.
+
+## 7. OpenAI Codex CLI
+
+Merge [`codex_config.toml`](codex_config.toml) into `~/.codex/config.toml`.
+
+## 8. Continue.dev
+
+Merge [`continue_config.json`](continue_config.json) into
+`~/.continue/config.json`.
+
+## 9. Remote / Docker Streamable HTTP
+
+See [`http_client.json`](http_client.json). Start the HTTP server with
+`NORMAHUB_MCP_AUTH_TOKEN` (static token) or
+`NORMAHUB_MCP_PASSTHROUGH_AUTH=1` (forward client API keys).
