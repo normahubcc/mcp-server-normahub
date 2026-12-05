@@ -1,5 +1,3 @@
-# NormaHub MCP Server
-
 <picture>
   <source
     media="(prefers-color-scheme: dark)"
@@ -10,14 +8,14 @@
     srcset="https://raw.githubusercontent.com/normahubcc/mcp-server-normahub/main/docs/assets/hero-light.svg"
   >
   <img
-    alt="NormaHub MCP Server"
-    src="https://raw.githubusercontent.com/normahubcc/mcp-server-normahub/main/docs/assets/hero-dark.svg"
+    alt="@normahub/mcp-server"
+    src="https://raw.githubusercontent.com/normahubcc/mcp-server-normahub/main/docs/assets/hero-light.svg"
   >
 </picture>
 
-[![npm](https://img.shields.io/npm/v/@normahub/mcp-server?style=flat-square&color=7B48E8&logo=npm)](https://www.npmjs.com/package/@normahub/mcp-server)
-[![Node](https://img.shields.io/badge/node-22%2B-green?style=flat-square)](https://nodejs.org)
-[![License: MIT](https://img.shields.io/badge/license-MIT-green.svg?style=flat-square)](LICENSE)
+[![MCP](https://img.shields.io/badge/MCP-2025--11-7B48E8?style=flat-square)](https://modelcontextprotocol.io)
+[![Node](https://img.shields.io/badge/node-22%2B-16a34a?style=flat-square)](https://nodejs.org)
+[![License: MIT](https://img.shields.io/badge/license-MIT-16a34a.svg?style=flat-square)](LICENSE)
 
 Official [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server
 for [NormaHub](https://normahub.cc) — compare multiple LLMs side-by-side, route
@@ -37,7 +35,7 @@ models, and generate images directly from your IDE or AI client.
   >
   <img
     alt="NormaHub MCP Server Architecture"
-    src="https://raw.githubusercontent.com/normahubcc/mcp-server-normahub/main/docs/assets/architecture-dark.svg"
+    src="https://raw.githubusercontent.com/normahubcc/mcp-server-normahub/main/docs/assets/architecture-light.svg"
   >
 </picture>
 
