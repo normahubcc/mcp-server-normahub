@@ -50,6 +50,9 @@
   ],
   "author": "Norma Team <manager@normahub.cc>",
   "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
   "homepage": "https://normahub.cc",
   "repository": {
     "type": "git",

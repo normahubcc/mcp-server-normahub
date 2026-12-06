@@ -1,0 +1,29 @@
+startCommand:
+  type: stdio
+  configSchema:
+    type: object
+    required:
+      - normahubApiKey
+    properties:
+      normahubApiKey:
+        type: string
+        title: Norma API Key
+        description: API key from https://normahub.cc/dashboard
+      normahubBaseUrl:
+        type: string
+        default: https://api.normahub.cc/v1
+        description: Norma API base URL
+      normahubDefaultModel:
+        type: string
+        default: claude-sonnet-5-5
+        description: Default model for normahub_prompt_model
+  commandFunction: |-
+    (config) => ({
+      command: "npx",
+      args: ["-y", "@normahub/mcp-server"],
+      env: {
+        NORMAHUB_API_KEY: config.normahubApiKey,
+        ...(config.normahubBaseUrl ? { NORMAHUB_BASE_URL: config.normahubBaseUrl } : {}),
+        ...(config.normahubDefaultModel ? { NORMAHUB_DEFAULT_MODEL: config.normahubDefaultModel } : {})
+      }
+    })

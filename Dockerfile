@@ -22,6 +22,8 @@ COPY --chown=node:node --chmod=644 package*.json ./
 RUN npm ci --omit=dev --ignore-scripts && npm cache clean --force
 COPY --chown=node:node --from=builder /app/dist ./dist
 
+LABEL io.modelcontextprotocol.server.name="io.github.normahubcc/mcp-server-normahub"
+
 USER node
 EXPOSE 3001
 
