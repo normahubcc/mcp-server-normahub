@@ -16,6 +16,7 @@
 [![MCP](https://img.shields.io/badge/MCP-2025--11-7B48E8?style=flat-square)](https://modelcontextprotocol.io)
 [![Node](https://img.shields.io/badge/node-22%2B-16a34a?style=flat-square)](https://nodejs.org)
 [![License: MIT](https://img.shields.io/badge/license-MIT-16a34a.svg?style=flat-square)](LICENSE)
+[![normahubcc/mcp-server-normahub MCP server](https://glama.ai/mcp/servers/normahubcc/mcp-server-normahub/badges/score.svg)](https://glama.ai/mcp/servers/normahubcc/mcp-server-normahub)
 
 Official [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server
 for [Norma](https://normahub.cc) — compare multiple LLMs side-by-side, route
