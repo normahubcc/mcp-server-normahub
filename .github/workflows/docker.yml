@@ -64,7 +64,7 @@ jobs:
             org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.version=${{ steps.meta.outputs.version }}
             org.opencontainers.image.licenses=MIT
-            org.opencontainers.image.description=NormaHub MCP Server (Streamable HTTP transport)
+            org.opencontainers.image.description=Norma MCP Server (Streamable HTTP transport)
           cache-from: type=gha
           cache-to: type=gha,mode=max
 

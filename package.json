@@ -2,7 +2,7 @@
   "name": "@normahub/mcp-server",
   "version": "1.0.0",
   "mcpName": "io.github.normahubcc/mcp-server-normahub",
-  "description": "MCP server for NormaHub: multi-model chat, comparison, routing, cost estimation, and image generation with a live catalog.",
+  "description": "MCP server for Norma: multi-model chat, comparison, routing, cost estimation, and image generation with a live catalog.",
   "main": "dist/index.js",
   "type": "module",
   "engines": {
@@ -48,7 +48,7 @@
     "ai-agents",
     "russia"
   ],
-  "author": "NormaHub Team <manager@normahub.cc>",
+  "author": "Norma Team <manager@normahub.cc>",
   "license": "MIT",
   "homepage": "https://normahub.cc",
   "repository": {

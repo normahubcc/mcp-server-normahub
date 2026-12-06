@@ -1,8 +1,8 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "io.github.normahubcc/mcp-server-normahub",
-  "title": "NormaHub AI Gateway",
-  "description": "Multi-model LLM chat, comparison, routing, cost estimation, and image generation via NormaHub.",
+  "title": "Norma AI Gateway",
+  "description": "Multi-model LLM chat, comparison, routing, cost estimation, and image generation via Norma.",
   "version": "1.0.0",
   "icons": [
     {
@@ -64,13 +64,13 @@
         },
         {
           "name": "NORMAHUB_MCP_PASSTHROUGH_AUTH",
-          "description": "Set to 1 to forward caller Authorization Bearer key directly to NormaHub API.",
+          "description": "Set to 1 to forward caller Authorization Bearer key directly to Norma API.",
           "default": "1",
           "isSecret": false
         },
         {
           "name": "NORMAHUB_API_KEY",
-          "description": "Server-side NormaHub API key when NORMAHUB_MCP_AUTH_TOKEN protects the endpoint.",
+          "description": "Server-side Norma API key when NORMAHUB_MCP_AUTH_TOKEN protects the endpoint.",
           "isRequired": false,
           "isSecret": true
         },

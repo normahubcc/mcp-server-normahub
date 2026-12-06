@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Streamable HTTP entry point for NormaHub MCP Server.
+ * Streamable HTTP entry point for Norma MCP Server.
  * Binds loopback 127.0.0.1:3001 by default and requires authentication for remote binding.
  */
 
@@ -10,7 +10,7 @@ import { VERSION } from "./version.js";
 
 function usage(): string {
   return [
-    `NormaHub MCP HTTP Server ${VERSION}`,
+    `Norma MCP HTTP Server ${VERSION} (Streamable HTTP, MCP 2025-11)`,
     "",
     "Usage:",
     "  normahub-mcp-http [options]",
@@ -23,11 +23,15 @@ function usage(): string {
     "  -h, --help           Print this help and exit",
     "",
     "Security & Auth Environment:",
+    "  NORMAHUB_API_KEY                 Gateway key (get at https://normahub.cc/dashboard)",
     "  NORMAHUB_MCP_AUTH_TOKEN          Static Bearer token protecting /mcp",
     "  NORMAHUB_MCP_PASSTHROUGH_AUTH=1  Forward caller Bearer token as NORMAHUB_API_KEY",
     "  NORMAHUB_MCP_ALLOWED_HOSTS       Comma-separated allowed Host headers",
     "  NORMAHUB_MCP_ALLOWED_ORIGINS     Comma-separated allowed Origin headers",
     "  NORMAHUB_MCP_ENABLE_LEGACY_SSE=1 Enable deprecated /sse + /messages endpoints",
+    "",
+    "Example:",
+    "  NORMAHUB_API_KEY=nr_hub_... npx -y -p @normahub/mcp-server normahub-mcp-http --port 3001",
     "",
   ].join("\n");
 }
@@ -82,6 +86,22 @@ function parseCliArgs(argv: readonly string[]): {
   return { done: false, options };
 }
 
+function logHttpStartupBanner(host: string, port: number, authMode: string): void {
+  const useColor = process.stdout.isTTY && !("NO_COLOR" in process.env);
+  const paint = (text: string, code: string): string =>
+    useColor ? `\x1b[${code}m${text}\x1b[0m` : text;
+
+  console.log(
+    `${paint(`◆ Norma MCP HTTP Server ${VERSION}`, "35;1")} ${paint(`listening on ${host}:${port}`, "2")}`,
+  );
+  console.log(`  ${paint("Streamable HTTP:", "2")} http://${host}:${port}/mcp`);
+  console.log(`  ${paint("Health:", "2")}          http://${host}:${port}/health`);
+  console.log(`  ${paint("Auth mode:", "2")}       ${paint(authMode, "36")}`);
+  if (useColor) {
+    console.log(paint("  Press Ctrl+C to stop.", "2"));
+  }
+}
+
 async function main(): Promise<void> {
   const { done, options } = parseCliArgs(process.argv.slice(2));
   if (done) return;
@@ -95,10 +115,7 @@ async function main(): Promise<void> {
     console.error(line);
   }
 
-  console.log(`NormaHub MCP HTTP Server ${VERSION} listening on ${running.host}:${running.port}`);
-  console.log(`  Streamable HTTP: http://${running.host}:${running.port}/mcp`);
-  console.log(`  Health:          http://${running.host}:${running.port}/health`);
-  console.log(`  Auth mode:       ${running.authMode}`);
+  logHttpStartupBanner(running.host, running.port, running.authMode);
 
   let closing = false;
   const shutdown = async (signal: string) => {
@@ -115,6 +132,6 @@ async function main(): Promise<void> {
 
 main().catch((error: unknown) => {
   const message = error instanceof Error ? error.message : String(error);
-  console.error(`Fatal error starting NormaHub MCP HTTP Server: ${message}`);
+  console.error(`Fatal error starting Norma MCP HTTP Server: ${message}`);
   process.exit(1);
 });

@@ -20,6 +20,7 @@ test("stdio and HTTP entrypoints support --version and --help cleanly without st
       timeout: 5_000,
     });
     assert.match(help.stdout, /Usage:/);
+    assert.match(help.stdout, /Norma MCP/);
     assert.equal(help.stdout.toLowerCase().includes("audio"), false);
   }
 });

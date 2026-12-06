@@ -18,7 +18,7 @@
 [![License: MIT](https://img.shields.io/badge/license-MIT-16a34a.svg?style=flat-square)](LICENSE)
 
 Official [Model Context Protocol (MCP)](https://modelcontextprotocol.io) server
-for [NormaHub](https://normahub.cc) — compare multiple LLMs side-by-side, route
+for [Norma](https://normahub.cc) — compare multiple LLMs side-by-side, route
 tasks by live price and context window, call OpenAI/Anthropic/Google/xAI/DeepSeek
 models, and generate images directly from your IDE or AI client.
 
@@ -34,7 +34,7 @@ models, and generate images directly from your IDE or AI client.
     srcset="https://raw.githubusercontent.com/normahubcc/mcp-server-normahub/main/docs/assets/architecture-light.svg"
   >
   <img
-    alt="NormaHub MCP Server Architecture"
+    alt="Norma MCP Server Architecture"
     src="https://raw.githubusercontent.com/normahubcc/mcp-server-normahub/main/docs/assets/architecture-light.svg"
   >
 </picture>
@@ -103,7 +103,7 @@ Requires Node.js `>= 22` and an optional API key from
     {
       "type": "promptString",
       "id": "normahub_api_key",
-      "description": "NormaHub API key",
+      "description": "Norma API key",
       "password": true
     }
   ],
